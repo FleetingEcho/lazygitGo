@@ -97,8 +97,8 @@ func agentFoundPage() map[string]any {
 
 const (
 	agentFileHelp = "Relative to the repository."
-	agentRepoHelp = "Full path, if not yours."
-	agentNoteHelp = "Shown to the user."
+	agentRepoHelp = "Full path if not yours."
+	agentNoteHelp = "For the user."
 	// agentRequestHelp is how a request is named, by findRequest.
 	agentRequestHelp = "Number, web address or source branch. The current branch's if left out."
 )
@@ -128,7 +128,7 @@ func agentActions() []agentAction {
 				"mode": map[string]any{"type": "string", "enum": []string{"since_diverged", "exact"},
 					"description": "since_diverged (default): what head changed since it left base, as a pull request shows. exact: every difference."},
 				"file":  agentText("Changed file to select."),
-				"where": agentWhereInput(), "note": agentText(agentNoteHelp),
+				"where": agentWhereHinted(), "note": agentText(agentNoteHelp),
 				"repo": agentText(agentRepoHelp),
 			}),
 		},
@@ -138,7 +138,7 @@ func agentActions() []agentAction {
 			input: agentInput(nil, map[string]any{
 				"branch": agentText("Only this branch."),
 				"commit": agentText("Not with branch."),
-				"where":  agentWhereInput(), "note": agentText(agentNoteHelp),
+				"where":  agentWhereHinted(), "note": agentText(agentNoteHelp),
 				"repo": agentText(agentRepoHelp),
 			}),
 		},
@@ -147,7 +147,7 @@ func agentActions() []agentAction {
 			help: "Open a commit for the user, at one of its files and lines if given.",
 			input: agentInput([]string{"commit"}, map[string]any{
 				"commit": agentText("Hash or ref."), "file": agentText(agentFileHelp), "line": agentLine("As the commit left the file."),
-				"where": agentWhereInput(), "note": agentText(agentNoteHelp), "repo": agentText(agentRepoHelp),
+				"where": agentWhereHinted(), "note": agentText(agentNoteHelp), "repo": agentText(agentRepoHelp),
 			}),
 		},
 		{
@@ -156,7 +156,7 @@ func agentActions() []agentAction {
 			input: agentInput(nil, map[string]any{
 				"file": agentText(agentFileHelp), "line": agentLine("Counted on that side."),
 				"side":  map[string]any{"type": "string", "enum": []string{agentStaged, agentUnstaged}},
-				"where": agentWhereInput(), "note": agentText(agentNoteHelp), "repo": agentText(agentRepoHelp),
+				"where": agentWhereHinted(), "note": agentText(agentNoteHelp), "repo": agentText(agentRepoHelp),
 			}),
 		},
 		{
@@ -170,7 +170,7 @@ func agentActions() []agentAction {
 			name: "show_file", group: agentGroupShow, limit: agentShowLimit, run: showFileAction,
 			help: "Open a file in the app's editor for the user.",
 			input: agentInput([]string{"file"}, map[string]any{
-				"file": agentText(agentFileHelp), "line": agentLine("Line to go to."), "where": agentWhereInput(), "note": agentText(agentNoteHelp), "repo": agentText(agentRepoHelp),
+				"file": agentText(agentFileHelp), "line": agentLine("Line to go to."), "where": agentWhereHinted(), "note": agentText(agentNoteHelp), "repo": agentText(agentRepoHelp),
 			}),
 		},
 		{
@@ -178,7 +178,7 @@ func agentActions() []agentAction {
 			help: "Open the commits that changed a file, with their diffs, or only those that changed some of its lines.",
 			input: agentInput([]string{"file"}, map[string]any{
 				"file": agentText(agentFileHelp), "first_line": agentLine("Only from this line on, as the file is now."), "last_line": agentLine("first_line if left out."),
-				"ref": agentText("Branch to follow the lines on."), "where": agentWhereInput(), "note": agentText(agentNoteHelp), "repo": agentText(agentRepoHelp),
+				"ref": agentText("Branch to follow the lines on."), "where": agentWhereHinted(), "note": agentText(agentNoteHelp), "repo": agentText(agentRepoHelp),
 			}),
 		},
 		{
@@ -196,7 +196,7 @@ func agentActions() []agentAction {
 			input: agentInput(nil, map[string]any{
 				"request": agentText(agentRequestHelp),
 				"tab":     map[string]any{"type": "string", "enum": []string{"overview", "commits", "changes", "checks"}},
-				"file":    agentText("A changed file to open."), "where": agentWhereInput(), "note": agentText(agentNoteHelp), "repo": agentText(agentRepoHelp),
+				"file":    agentText("A changed file to open."), "where": agentWhereHinted(), "note": agentText(agentNoteHelp), "repo": agentText(agentRepoHelp),
 			}),
 		},
 		{
@@ -228,7 +228,7 @@ func agentActions() []agentAction {
 			name: "show_page", group: agentGroupShow, limit: agentShowLimit, run: showPageAction,
 			help: "Open any other page or settings page for the user.",
 			input: agentInput([]string{"page"}, map[string]any{
-				"page": map[string]any{"type": "string", "enum": agentPageNames()}, "where": agentWhereInput(), "note": agentText(agentNoteHelp), "repo": agentText(agentRepoHelp),
+				"page": map[string]any{"type": "string", "enum": agentPageNames()}, "where": agentWhereHinted(), "note": agentText(agentNoteHelp), "repo": agentText(agentRepoHelp),
 			}),
 		},
 		{
@@ -287,7 +287,7 @@ func agentActions() []agentAction {
 		},
 		{
 			name: "wait_for_checks", group: agentGroupFind, limit: agentChecksLimit, reads: true, run: waitForChecksAction,
-			help: "Wait until the CI checks of a pull request are done, instead of asking again and again. Goes on as a task; get_task returns how they ended.",
+			help: "Wait until the CI checks of a pull request are done. Goes on as a task; get_task returns how they ended.",
 			input: agentInput(nil, map[string]any{
 				"request": agentText(agentRequestHelp), "commit": agentText("Hash you just pushed, so that the checks of the one before do not count."), "repo": agentText(agentRepoHelp),
 			}),
@@ -312,7 +312,7 @@ func agentActions() []agentAction {
 		},
 		{
 			name: "list_recent_commits", group: agentGroupWorkbench, limit: agentWorkbenchLimit, reads: true, run: recentCommitsAction,
-			help: "List the latest commits across the repositories in the user's Workbench, newest first, such as to find where they last worked. Those on SSH hosts and in containers are not in it.",
+			help: "List the latest commits across the repositories in the user's Workbench, newest first. None on SSH hosts or in containers.",
 			input: agentInput(nil, map[string]any{
 				"author": agentText("Part of a name or email, or \"" + agentAnyone + "\". The user if left out."),
 				"words":  agentText("Part of the message."),
@@ -330,7 +330,7 @@ func agentActions() []agentAction {
 		},
 		{
 			name: "get_command_log", group: agentGroupLogs, limit: 10 * time.Second, reads: true, run: commandLogAction,
-			help: "Read the Git commands the app itself ran, newest first, with output and duration, to find out why something failed or was slow in it.",
+			help: "Read the Git commands the app itself ran, newest first, with output and duration, to see why something failed or was slow.",
 			input: agentInput(nil, map[string]any{
 				"failed_only": map[string]any{"type": "boolean"},
 				"min_seconds": map[string]any{"type": "number", "minimum": 0, "description": "Only those that took this long."},
@@ -492,7 +492,7 @@ func agentActions() []agentAction {
 		},
 		{
 			name: "ask_user_review", group: agentGroupAsk, limit: agentCardLimit, reads: true, run: askUserReviewAction,
-			help: "Open changes in the app and ask the user to approve them or to request changes. get_task returns the decision, with the notes they left on lines. outdated is no approval: the changes became others meanwhile, so ask again.",
+			help: "Open changes in the app and ask the user to approve them or to request changes. get_task returns the decision, with the notes they left on lines. outdated is no approval: the changes became others, so ask again.",
 			input: agentInput([]string{"title"}, map[string]any{
 				"title": agentText("What was changed."), "detail": agentText("What to look at."),
 				"base": agentText("Compare from this ref. The uncommitted changes are shown if left out."), "head": agentText("To this ref. HEAD if left out."), "repo": agentText(agentRepoHelp),
@@ -500,21 +500,21 @@ func agentActions() []agentAction {
 		},
 		{
 			name: "request_selection", group: agentGroupAsk, limit: agentCardLimit, reads: true, run: requestSelectionAction,
-			help: "Ask the user to choose a commit, a file or lines of code in the app, and to hand the choice over, when you would have to guess which one they mean. get_task returns it.",
+			help: "Ask the user to choose a commit, a file or lines of code in the app, and to hand the choice over, when you would have to guess. get_task returns it.",
 			input: agentInput([]string{"kind", "question"}, map[string]any{
 				"kind": map[string]any{"type": "string", "enum": agentPickKinds}, "question": agentText("What to choose, and what for."), "repo": agentText(agentRepoHelp),
 			}),
 		},
 		{
 			name: "wait_for_user_action", group: agentGroupAsk, limit: agentCardLimit, reads: true, run: waitForUserAction,
-			help: "Ask the user to do something in the repository and wait until it is done: resolve all conflicts, end the merge or rebase, commit, or push the branch. Open the page for it first. get_task returns how it stands then. outcome done: it is done; an amended commit counts. unchanged: a merge or rebase was given up. rewound: commits were undone instead. history_changed: the branch moved in another way, such as a pull or a rebase. branch_changed: they went to another branch. Go on only after done; otherwise look at the repository, and ask again if you still need it. dismissed: they will not do it.",
+			help: "Ask the user to do something in the repository and wait until it is done: resolve all conflicts, end the merge or rebase, commit, or push the branch. Open the page for it first. get_task returns how it stands then. outcome done: it is done; an amended commit counts. unchanged: a merge or rebase was given up. rewound: commits were undone instead. history_changed: the branch moved otherwise, as by a pull or rebase. branch_changed: they went to another branch. Go on only after done; else look at the repository, and ask again if needed. dismissed: they will not do it.",
 			input: agentInput([]string{"action"}, map[string]any{
 				"action": map[string]any{"type": "string", "enum": agentWaitActions}, "message": agentText("What you ask them to do."), "repo": agentText(agentRepoHelp),
 			}),
 		},
 		{
 			name: "start_tour", group: agentGroupAsk, limit: agentCardLimit, reads: true, run: startTourAction,
-			help: "Walk the user through code or changes, one place after another, each with your explanation. They go on when they are ready.",
+			help: "Walk the user through code or changes, one place after another, each with your explanation.",
 			input: agentInput([]string{"title", "steps"}, map[string]any{
 				"title": agentText(""), "repo": agentText(agentRepoHelp),
 				"steps": map[string]any{"type": "array", "minItems": 1, "maxItems": agentStopsMost, "description": "Each opens commit, or base compared with head, or just file.",
@@ -562,7 +562,7 @@ func agentActions() []agentAction {
 			input: agentInput([]string{"task_id"}, map[string]any{"task_id": agentText("")}),
 		},
 		{
-			name: "list_tasks", group: agentGroupTasks, reads: true, help: "List your calls that go on or ended lately, such as when you lost a task_id.",
+			name: "list_tasks", group: agentGroupTasks, reads: true, help: "List your calls that go on or ended lately.",
 			input: agentInput(nil, map[string]any{}),
 		},
 	}

@@ -409,6 +409,10 @@ type agentPage struct {
 	// name is what the user reads, and note the caller's words about it.
 	name, note string
 	section    int
+	// about tells the user what on the page it is, such as the file, and root is
+	// the repository.
+	about func(root string) string
+	root  string
 	// check looks at what it needs before anything on screen changes.
 	check func(context.Context, repository.Session, bool) error
 	open  func(*app) error
@@ -427,6 +431,7 @@ func (c *agentCall) show(repo string, page agentPage) (*app, string, error) {
 	if err != nil {
 		return nil, "", err
 	}
+	page.root = target.path
 	if target, err = c.besideTerminals(target, page); err != nil {
 		return nil, "", err
 	}
@@ -505,7 +510,7 @@ func (c *agentCall) whenFree(t *tab, page agentPage, open func() error) error {
 		}
 		chosen, agreed = make(chan error, 1), make(chan struct{}, 1)
 		offer := appToast{id: "agent-show:" + c.task.id, kind: "info", timeout: agentUserWait, keepTimeout: true,
-			title: c.named("%s wants to show you: %s", "A coding agent wants to show you: %s", tr(page.name))}
+			title: c.named("%s wants to show you: %s", "A coding agent wants to show you: %s", page.title())}
 		accept := func() {
 			desk.mu.Lock()
 			waiting := c.task.open != nil && !c.task.ended
@@ -678,7 +683,7 @@ func (s *shell) showForAgent(c *agentCall, t *tab, page agentPage) error {
 
 // noteAgentPage tells the user what an agent opened, and offers the way back.
 func (s *shell) noteAgentPage(c *agentCall, from agentPlace, page agentPage) {
-	step := agentStep{from: from, title: c.named("%s opened: %s", "A coding agent opened: %s", tr(page.name)), words: page.words()}
+	step := agentStep{from: from, title: c.named("%s opened: %s", "A coding agent opened: %s", page.title()), words: page.words()}
 	s.agents.keepBack(step, c.who.Session)
 	s.agents.left = s.placeNow()
 	s.offerBack(step)

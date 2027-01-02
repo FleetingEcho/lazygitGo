@@ -509,7 +509,8 @@ func showIssueAction(c *agentCall) (any, error) {
 		if address == "" {
 			return nil, agentFail("target_not_found", "issue must be a number, the address of an issue of this repository, or the key of a tracker set up in lazygitGo")
 		}
-		err := c.whenFree(target.tab, agentPage{name: "Issues", note: args.Note, section: sectionIssues}, func() error { a.openExternalURL(address); return nil })
+		err := c.whenFree(target.tab, agentPage{name: "Issues", note: args.Note, section: sectionIssues,
+			about: func(string) string { return args.Issue }}, func() error { a.openExternalURL(address); return nil })
 		return shownItem{Page: "browser", Repository: target.path, URL: address}, err
 	}
 	detail, err := c.readIssue(a, args.Issue, number)
@@ -520,6 +521,7 @@ func showIssueAction(c *agentCall) (any, error) {
 	var generation uint64
 	a, root, err := c.show(target.path, agentPage{
 		name: "Issues", note: args.Note, section: sectionIssues,
+		about: func(string) string { return "#" + strconv.Itoa(number) },
 		open: func(a *app) error {
 			generation = a.generation
 			st := &a.issues

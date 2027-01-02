@@ -33,6 +33,14 @@ func agentWhereInput() map[string]any {
 	return map[string]any{"enum": []string{agentInPanel, agentInTab}}
 }
 
+// agentWhereHinted is it for the pages asked for most, with a word for the clients
+// that leave out the server's instructions.
+func agentWhereHinted() map[string]any {
+	where := agentWhereInput()
+	where["description"] = "panel if they say right panel"
+	return where
+}
+
 // placed is the result of a page that opened, with a word on where.
 type placed struct {
 	result any

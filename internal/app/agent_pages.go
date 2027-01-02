@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -11,6 +12,8 @@ import (
 	"time"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
+
+	"github.com/egoist/mygo/ui/editor"
 )
 
 // The other pages of a repository that an agent can open.
@@ -21,13 +24,24 @@ type shownPage struct {
 	Repository string `json:"repository"`
 	Commit     string `json:"commit,omitempty"`
 	File       string `json:"file,omitempty"`
-	Line       int    `json:"line,omitempty"`
-	Entries    *int   `json:"entries,omitempty"`
-	More       bool   `json:"more,omitempty"`
+	// Line is the one the page went to, and Requested the one asked for where that
+	// is another.
+	Line      int  `json:"line,omitempty"`
+	Requested int  `json:"requested_line,omitempty"`
+	Entries   *int `json:"entries,omitempty"`
+	More      bool `json:"more,omitempty"`
 	// Side is the list of changes that the file is shown from, and Other the one
 	// that has more of its changes.
 	Side  string `json:"side,omitempty"`
 	Other string `json:"also_changed,omitempty"`
+}
+
+// wentTo notes the line a page is at, 0 for none, where asked was asked for.
+func (p *shownPage) wentTo(asked, at int) {
+	p.Line, p.Requested = at, 0
+	if at != asked {
+		p.Requested = asked
+	}
 }
 
 const agentStaged, agentUnstaged = "staged", "unstaged"
@@ -110,6 +124,9 @@ func showCommitAction(c *agentCall) (any, error) {
 	var generation uint64
 	a, root, err := c.show(args.Repo, agentPage{
 		name: "Commit", note: args.Note, section: sectionHistory,
+		about: func(root string) string {
+			return agentAbout(agentRefName(commit), agentFileAt(root, args.File, args.Line, 0))
+		},
 		check: func(ctx context.Context, session repository.Session, jj bool) error {
 			hash, err := resolveRef(ctx, session, commit)
 			if err == nil && hash != "" {
@@ -132,7 +149,7 @@ func showCommitAction(c *agentCall) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	result := shownPage{Page: "commit", Repository: root, Commit: commit, File: file, Line: args.Line}
+	result := shownPage{Page: "commit", Repository: root, Commit: commit, File: file}
 	c.opened(result)
 	err = c.until(func() (bool, error) {
 		if err := c.stayed(a, generation, sectionHistory); err != nil {
@@ -152,6 +169,18 @@ func showCommitAction(c *agentCall) (any, error) {
 	if err == nil && !found {
 		return result, agentFail("target_not_found", "the commit is open, but it did not change %q", file)
 	}
+	if err != nil || args.Line == 0 {
+		return result, err
+	}
+	at, err := c.diffLine(args.Line, func() (*editor.DiffState, bool, error) {
+		if err := c.stayed(a, generation, sectionHistory); err != nil {
+			return nil, false, err
+		}
+		return a.commitDiffState, a.commitDiffHash == commit && a.commitDiffPath == file && !a.commitDiffLoading, nil
+	}, func() {
+		a.historyDiffTarget = &historyDiffTarget{hash: commit, path: file, line: args.Line}
+	})
+	result.wentTo(args.Line, at)
 	return result, err
 }
 
@@ -170,13 +199,26 @@ func showChangesAction(c *agentCall) (any, error) {
 	case args.Side != "" && args.Side != agentStaged && args.Side != agentUnstaged:
 		return nil, agentFail("invalid_params", "side must be %s or %s", agentStaged, agentUnstaged)
 	}
-	result := shownPage{Page: "changes", Line: args.Line}
-	_, root, err := c.show(args.Repo, agentPage{
+	result := shownPage{Page: "changes"}
+	conflict := false
+	var generation uint64
+	a, root, err := c.show(args.Repo, agentPage{
 		name: "Changes", note: args.Note, section: sectionChanges,
+		about: func(root string) string {
+			side := ""
+			switch cmp.Or(result.Side, args.Side) {
+			case agentStaged:
+				side = tr("Staged")
+			case agentUnstaged:
+				side = tr("Unstaged")
+			}
+			return agentAbout(agentFileAt(root, cmp.Or(result.File, args.File), args.Line, 0), side)
+		},
 		open: func(a *app) (err error) {
 			if result.File, err = agentPath(a.snapshot.Root, args.File); err != nil {
 				return err
 			}
+			generation = a.generation
 			count := len(a.snapshot.Files)
 			result.Entries = &count
 			if result.File == "" && args.Side == "" {
@@ -199,7 +241,8 @@ func showChangesAction(c *agentCall) (any, error) {
 			}
 			file := a.snapshot.Files[at]
 			result.File = file.Path
-			if !file.HasMergeConflicts {
+			// A file with conflicts is open to be resolved, and has no diff.
+			if conflict = file.HasMergeConflicts; !conflict {
 				if result.Side = args.Side; result.Side == "" {
 					result.Side = agentUnstaged
 					if !file.Unstaged {
@@ -213,7 +256,7 @@ func showChangesAction(c *agentCall) (any, error) {
 					}
 				}
 			}
-			if args.Line > 0 {
+			if args.Line > 0 && !conflict {
 				a.changesDiffTarget = &changesDiffTarget{path: result.File, line: args.Line}
 			}
 			a.showChangedFileOn(result.File, result.Side == agentStaged)
@@ -224,7 +267,27 @@ func showChangesAction(c *agentCall) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return result, nil
+	if args.Line == 0 {
+		return result, nil
+	}
+	at := 0
+	if !conflict {
+		c.opened(result)
+		at, err = c.diffLine(args.Line, func() (*editor.DiffState, bool, error) {
+			if err := c.stayed(a, generation, sectionChanges); err != nil {
+				return nil, false, err
+			}
+			read := a.changesDiffRead(result.File)
+			if read && a.diffState == nil {
+				a.changesDiffTarget = nil // no text, so no line to wait for
+			}
+			return a.diffState, read, nil
+		}, func() {
+			a.changesDiffTarget = &changesDiffTarget{path: result.File, line: args.Line}
+		})
+	}
+	result.wentTo(args.Line, at)
+	return result, err
 }
 
 func showConflictsAction(c *agentCall) (any, error) {
@@ -241,6 +304,7 @@ func showConflictsAction(c *agentCall) (any, error) {
 	}{shownPage: shownPage{Page: "changes"}}
 	_, root, err := c.show(args.Repo, agentPage{
 		name: "Conflicts", note: args.Note, section: sectionChanges,
+		about: func(root string) string { return agentFileAt(root, args.File, 0, 0) },
 		open: func(a *app) error {
 			file, err := agentPath(a.snapshot.Root, args.File)
 			if err != nil {
@@ -284,9 +348,10 @@ func showFileAction(c *agentCall) (any, error) {
 	if strings.TrimSpace(args.File) == "" || args.Line < 0 {
 		return nil, agentFail("invalid_params", "file is required, and line counts from 1")
 	}
-	result := shownPage{Page: "editor", Line: args.Line}
+	result := shownPage{Page: "editor"}
 	a, root, err := c.show(args.Repo, agentPage{
 		name: "Editor", note: args.Note, section: sectionCode,
+		about: func(root string) string { return agentFileAt(root, args.File, args.Line, 0) },
 		open: func(a *app) (err error) {
 			if result.File, err = agentPath(a.snapshot.Root, args.File); err != nil {
 				return err
@@ -309,11 +374,15 @@ func showFileAction(c *agentCall) (any, error) {
 		case document.loadError != "":
 			return false, agentFail("target_not_found", "%s", shorten(redactDiagnostics(document.loadError), 400))
 		}
-		if document.loading || document.state == nil {
-			return !document.loading, nil
+		if document.loading {
+			return false, nil
 		}
-		// The editor goes to the last line for one beyond it.
-		result.Line = min(result.Line, document.state.Buffer.LineCount())
+		at := 0
+		if document.state != nil && !document.binary {
+			// The editor goes to the last line for one beyond it.
+			at = min(args.Line, document.state.Buffer.LineCount())
+		}
+		result.wentTo(args.Line, at)
 		return true, nil
 	})
 	return result, err
@@ -347,6 +416,7 @@ func showFileHistoryAction(c *agentCall) (any, error) {
 	var token uint64
 	a, root, err := c.show(args.Repo, agentPage{
 		name: "File history", note: args.Note, section: sectionHistory,
+		about: func(root string) string { return agentFileAt(root, args.File, 0, 0) },
 		open: func(a *app) (err error) {
 			if result.File, err = agentPath(a.snapshot.Root, args.File); err != nil {
 				return err
@@ -400,6 +470,7 @@ func showLineHistoryAction(c *agentCall) (any, error) {
 	var token uint64
 	a, root, err := c.show(args.Repo, agentPage{
 		name: "Line history", note: args.Note, section: sectionHistory,
+		about: func(root string) string { return agentAbout(agentFileAt(root, args.File, args.First, args.Last), ref) },
 		check: func(ctx context.Context, session repository.Session, jj bool) error {
 			if _, ok := session.(repository.LineHistorySession); !ok {
 				return agentFail("unsupported", "this repository cannot show the history of lines")
@@ -484,6 +555,9 @@ func showSearchAction(c *agentCall) (any, error) {
 	var applied repository.CommitFilter
 	a, root, err := c.show(args.Repo, agentPage{
 		name: "History", note: args.Note, section: sectionHistory,
+		about: func(root string) string {
+			return agentAbout(filter.Query, filter.Author, agentFileAt(root, args.Path, 0, 0), branch)
+		},
 		check: func(ctx context.Context, session repository.Session, jj bool) error {
 			if jj || branch == "" {
 				return nil

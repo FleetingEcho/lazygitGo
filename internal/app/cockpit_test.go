@@ -620,8 +620,8 @@ func TestOverviewShowsHeatmapCommitHistoryAndBranchHealth(t *testing.T) {
 	h.app.snapshot.Branches = []repository.Branch{{Name: "main", Head: true}, {Name: "done"}, {Name: "old"}}
 	h.app.session = insightsSession{
 		summarySession: summarySession{fakeSession: h.app.session.(fakeSession), summary: repository.ContributorSummary{
-			Contributors: []repository.Contributor{{Name: "Alice", Email: "a@x", Commits: 3, CommitTimes: []int64{now - 5*day, now - 4*day, now - day}}},
-			TotalCommits: 3, FirstCommit: now - 5*day, LastCommit: now - day,
+			Contributors: []repository.Contributor{{Name: "Alice", Email: "a@x", Commits: 3, CommitTimes: []int64{now - 3, now - 2, now - 1}}},
+			TotalCommits: 3, FirstCommit: now - 3, LastCommit: now - 1,
 		}},
 		health: repository.BranchHealth{Default: "main", Branches: []repository.BranchHealthEntry{
 			{Name: "main", Current: true, LastCommit: now},
@@ -637,7 +637,7 @@ func TestOverviewShowsHeatmapCommitHistoryAndBranchHealth(t *testing.T) {
 	})
 	h.refresh()
 	texts := h.texts()
-	for _, want := range []string{"Commit activity", "Commit history", "Recent activity", "Branch health", "3 commits in 2026"} {
+	for _, want := range []string{"Commit activity", "Commit history", "Recent activity", "Branch health", fmt.Sprintf("3 commits in %d", time.Now().Year())} {
 		if !slices.Contains(texts, want) {
 			t.Errorf("Overview is missing %q: %q", want, texts)
 		}

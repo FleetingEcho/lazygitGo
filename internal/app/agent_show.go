@@ -96,6 +96,9 @@ func showCompareAction(c *agentCall) (any, error) {
 	var token, generation uint64
 	a, path, err := c.show(args.Repo, agentPage{
 		name: "Compare refs", note: args.Note, section: sectionCompare,
+		about: func(root string) string {
+			return agentAbout(agentRefName(base)+" → "+agentRefName(head), agentFileAt(root, file, 0, 0))
+		},
 		check: func(ctx context.Context, session repository.Session, jj bool) error {
 			if jj {
 				return nil // jj has its own names, which the comparison reads
@@ -210,6 +213,7 @@ func showGraphAction(c *agentCall) (any, error) {
 	var generation uint64
 	a, path, err := c.show(args.Repo, agentPage{
 		name: "Graph", note: args.Note, section: sectionGraph,
+		about: func(string) string { return agentAbout(branch, agentRefName(commit)) },
 		check: func(ctx context.Context, session repository.Session, jj bool) error {
 			if jj || branch+commit == "" {
 				return nil

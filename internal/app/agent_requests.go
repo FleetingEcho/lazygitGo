@@ -809,6 +809,7 @@ func (c *agentCall) showFoundRequest(found foundRequest, note string) (*app, uin
 	var generation uint64
 	a, _, err := c.show(found.target.path, agentPage{
 		name: "Pull Request", note: note, section: sectionPullRequests,
+		about: func(string) string { return fmt.Sprintf("#%d", found.item.Number) },
 		open: func(a *app) error {
 			a.showRequest(found.item)
 			generation = a.generation

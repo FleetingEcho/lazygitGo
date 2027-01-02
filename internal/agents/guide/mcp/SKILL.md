@@ -14,7 +14,7 @@ It never commits, pushes, merges or sends anything for you. The `prepare_*` tool
 | The moment | Do |
 |---|---|
 | "Open this in lazygitGo" | `open_repository`, with no arguments for the project you are in |
-| The user is at the terminals of lazygitGo | `show_*` opens beside the terminal and leaves it alone. `where` says `panel` or `tab` when the user does |
+| The user is at the terminals of lazygitGo | `show_*` opens beside the terminal and leaves it alone. Pass `where: "panel"` whenever the user asks for the right or side panel, on any page, and `tab` when they want the tab |
 | "Open the panel", "show backend there", "follow my terminal again" | `switch_folder_panel` |
 | "Which agents are waiting?", "Take me to that terminal" | `list_terminals`, then `show_terminal`. Nothing is typed there |
 | You are about to describe a diff, a commit or a history | Show it: `show_changes`, `show_commit`, `show_compare`, `show_file_history` |

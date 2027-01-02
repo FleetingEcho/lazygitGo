@@ -206,7 +206,7 @@ func (d *agentDesk) beginInTurn(gone context.Context, end time.Time, s *shell, a
 
 // begin starts an action, or finds the same one of the same caller still at it.
 func (d *agentDesk) begin(s *shell, action agentAction, who agentCaller, args json.RawMessage) (*agentTask, *agentError) {
-	key := who.Session + "\x00" + action.name + "\x00" + string(args)
+	key := who.Session + "\x00" + action.name + "\x00" + agentSameCall(action, args)
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	busy, waiting := 0, 0

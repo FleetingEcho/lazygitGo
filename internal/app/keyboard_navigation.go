@@ -890,7 +890,7 @@ func (a *app) keyboardDiffViewerBody(state *editor.DiffState, override string) u
 		}
 		revealChange(state, e)
 		if a.changesTargetShown(state) && state.ViewportHeight() > 0 {
-			state.SetScrollY(state.LineTop(editor.DiffNew, a.changesDiffTarget.line-1))
+			scrollToDiffLine(state, a.changesDiffTarget.line)
 			a.changesDiffTarget = nil
 			e.Repaint()
 		}
@@ -903,7 +903,7 @@ func (a *app) keyboardDiffViewerBody(state *editor.DiffState, override string) u
 			} else if target.line > 0 {
 				// The first paint has supplied the viewport and line
 				// geometry. Reveal the commit-local blamed line once.
-				state.SetScrollY(state.LineTop(editor.DiffNew, target.line-1))
+				scrollToDiffLine(state, target.line)
 			}
 			a.historyDiffTarget = nil
 			e.Repaint()
