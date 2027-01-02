@@ -415,7 +415,7 @@ func (a *app) agentToolsPage() {
 		a.agentBackRow(tr(group.title), func() { ui.Icon(group.icon).Style(s.FontSize(15), s.TextColor(s.Palette.Accent)) })
 		agentMuted(tr(group.note))
 		a.agentPartBox(group, tr("Agents may use these"))
-		agentLeaveNote(group)
+		a.agentLeaveNote(group)
 		a.agentSaying(group.say)
 		agentToolList(agentToolsOf(group.group, ""))
 		return
@@ -449,7 +449,7 @@ func (a *app) agentToolsPage() {
 						})
 					})
 					agentMuted(tr(group.note)).Style(s.Grow(1))
-					agentLeaveNote(group)
+					a.agentLeaveNote(group)
 					a.agentSaying(group.say)
 				})
 			})

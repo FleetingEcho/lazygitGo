@@ -32,7 +32,8 @@ const mcpUsage = `usage:
       adds it to them, and has the switch that allows it.
       What is ticked under Tools in MCP decides which tools there are, with
       --tools only those of its groups. Until something is ticked, common is
-      show,find,ask and get_selection, and all are there without --tools.
+      show,find,ask and get_selection, and all are there without --tools. The
+      command log, the Workbench and the selection need the user's leave.
 `
 
 const mcpInstructions = "lazygitGo is a Git app the user has open on this computer. " +

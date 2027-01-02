@@ -3,11 +3,13 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"math"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	s "github.com/egoist/mygo/style"
@@ -174,12 +176,13 @@ func (kept agentToolsKept) offers(action agentAction, usual []string) bool {
 	if kept.AIOff {
 		return false
 	}
+	open := agentPartOpen(kept.AgentTools, action)
 	if kept.AgentTools == nil {
-		return agentPartOpen(usual, action) || slices.Contains(usual, action.group)
+		open = agentPartOpen(usual, action) || slices.Contains(usual, action.group)
 	}
 	settings := appSettings{AgentLogs: kept.AgentLogs, AgentSelection: kept.AgentSelection, AgentWorkbench: kept.AgentWorkbench}
 	leave := settings.agentPartLeave(agentPart(action))
-	return agentPartOpen(kept.AgentTools, action) && (leave == nil || *leave)
+	return open && (leave == nil || *leave)
 }
 
 // agentToolsLook is how often a server looks whether the settings have changed.
@@ -188,9 +191,24 @@ var agentToolsLook = 2 * time.Second
 // followAgentTools has a server offer what the user has ticked, now and later.
 func followAgentTools(server *mcpserver.Server, data string, usual []string) {
 	file := filepath.Join(data, settingsFile)
-	read := func() (kept agentToolsKept, ok bool) {
+	// What was read last counts while the file cannot be read. Before it could, only
+	// the tasks are there, for the user may have closed the rest. Without a file
+	// nothing was chosen yet.
+	var mu sync.Mutex
+	last := agentToolsKept{AgentTools: []string{}}
+	if _, err := os.Stat(file); errors.Is(err, os.ErrNotExist) {
+		last = agentToolsKept{}
+	}
+	read := func() (agentToolsKept, bool) {
+		mu.Lock()
+		defer mu.Unlock()
+		var kept agentToolsKept
 		content, err := os.ReadFile(file)
-		return kept, err == nil && json.Unmarshal(content, &kept) == nil
+		if err != nil || json.Unmarshal(content, &kept) != nil {
+			return last, false
+		}
+		last = kept
+		return kept, true
 	}
 	actions := map[string]agentAction{}
 	for _, action := range agentActions() {
@@ -217,7 +235,10 @@ func followAgentTools(server *mcpserver.Server, data string, usual []string) {
 	}
 	// Taken before the client asks for the tools, so that no change is missed.
 	at, size := stamp()
-	first, _ := read()
+	first, ok := read()
+	if !ok {
+		at, size = time.Time{}, 0
+	}
 	now := offered(first)
 	server.Watch = func(ctx context.Context, changed func()) {
 		tick := time.NewTicker(agentToolsLook)
@@ -279,12 +300,18 @@ func (a *app) agentPartBox(group agentToolGroup, label string) {
 }
 
 // agentLeaveNote says what a part lets an agent read, before it is ticked.
-func agentLeaveNote(group agentToolGroup) {
+func (a *app) agentLeaveNote(group agentToolGroup) {
 	if group.leave == "" {
 		return
 	}
 	ui.Row().Style(s.Width(s.Fill), s.Gap(6), s.Align(s.Start)).Children(func() {
 		ui.Icon(eyeIcon).Style(s.FontSize(12), s.TextColor(s.Palette.Warning), s.NoShrink(true), s.Margin(2, 0, 0))
 		agentMuted(tr(group.leave)).Style(s.Grow(1), s.MinWidth(0))
+	})
+	if group.group == agentPartSelection {
+		return // the AI chats do not go by it
+	}
+	ui.Show(liveBool(func() bool { return *a.settings.agentPartLeave(group.group) && !a.agentPartTicked(group.group) }), func() {
+		agentMuted(tr("Closed to agents. The AI chat can still read this, until you turn it off in Settings → Terminal."))
 	})
 }

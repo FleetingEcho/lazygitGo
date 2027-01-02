@@ -92,7 +92,7 @@ func TestAgentsHaveTheToolsThatAreTicked(t *testing.T) {
 	a.saveSettings()
 	w.bridge.data = a.dataDir()
 	wire := wireAgentTools(t, w.bridge, agentGroupsCommon)
-	if names := wire.tools(); len(names) != 36 {
+	if names := wire.tools(); len(names) != 35 || len(names) != len(a.agentToolsOpen()) {
 		t.Fatalf("before anything is ticked there are %d: %v", len(names), names)
 	}
 
@@ -137,10 +137,17 @@ func TestAgentsHaveTheToolsThatAreTicked(t *testing.T) {
 	if !a.settings.AgentLogs || a.agentPartTicked(agentGroupLogs) {
 		t.Error("the AI chats lost the command log too, or agents still have it")
 	}
+	still := "Closed to agents. The AI chat can still read this, until you turn it off in Settings → Terminal."
+	w.until("the card says who still reads it", func() bool { return w.tt.HasText(still) })
+	if err := w.tt.ScrollIntoView(still); err != nil {
+		t.Fatal(err)
+	}
+	w.screenshot("parts-still")
 	w.want(w.ask(w.bridge, "get_command_log", `{}`), agentFailed, "disabled")
 	// And the switch in Settings brings it back.
 	a.setAgentPermission(&a.settings.AgentLogs, agentGroupLogs, true)
 	wire.changed()
+	w.until("the card is as before", func() bool { return !w.tt.HasText(still) })
 	tick("What you have selected")
 	wire.changed()
 	w.want(w.ask(w.bridge, "get_selection", `{}`), agentDone, "")
@@ -250,12 +257,63 @@ func TestAnAgentAddedWithAllToolsKeepsThemUntilTheUserTicks(t *testing.T) {
 		settings string
 		want     int
 	}{
-		{agentGroups, "", 60}, {agentGroupsCommon, "", 36}, {agentGroups, `{"agentTools":null}`, 60},
+		{agentGroups, "", 50}, {agentGroupsCommon, "", 35}, {agentGroups, `{"agentTools":null}`, 50},
+		{agentGroups, `{"agentLogs":true,"agentSelection":true,"agentWorkbench":true}`, 60}, {agentGroupsCommon, `{"agentSelection":true}`, 36},
 		{agentGroups, `{"agentTools":["ask"]}`, 11}, {agentGroupsCommon, `{"agentTools":["ask"]}`, 11},
 		{agentGroups, `{"agentTools":["ask","workbench"]}`, 11}, {agentGroups, `{"agentTools":["ask","workbench"],"agentWorkbench":true}`, 14},
 	} {
 		if got := count(one.usual, one.settings); got != one.want {
 			t.Errorf("%v with %s: %d, want %d", one.usual, one.settings, got, one.want)
 		}
+	}
+}
+
+// A settings file that cannot be read opens nothing that the user closed.
+func TestAgentToolsStayAsTheyWereWhileTheSettingsCannotBeRead(t *testing.T) {
+	data := t.TempDir()
+	file := filepath.Join(data, settingsFile)
+	write := func(text string) {
+		t.Helper()
+		if err := os.WriteFile(file, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tasks := []string{"get_task", "cancel_task", "list_tasks"}
+	asks := 11
+
+	write(`{"agentTools":["ask"]}`)
+	wire := wireAgentTools(t, newAgentBridge(data), agentGroups)
+	if names := wire.tools(); len(names) != asks {
+		t.Fatalf("there are %v", names)
+	}
+	for _, broken := range []string{"", `{"agentTools":["ask"`, `{"agentTools":7}`} {
+		write(broken)
+		time.Sleep(5 * agentToolsLook)
+		if names := wire.tools(); len(names) != asks {
+			t.Errorf("with %q there are %v", broken, names)
+		}
+	}
+	if err := os.Remove(file); err != nil {
+		t.Fatal(err)
+	}
+	if names := wire.tools(); len(names) != asks {
+		t.Errorf("without the file there are %v", names)
+	}
+	write(`{"agentTools":[]}`)
+	wire.changed()
+	if names := wire.tools(); !slices.Equal(names, tasks) {
+		t.Errorf("read again there are %v", names)
+	}
+
+	// Nor does one that was broken from the start, and it is read once it is whole.
+	write(`{"agentTools":["ask"`)
+	late := wireAgentTools(t, newAgentBridge(data), agentGroups)
+	if names := late.tools(); !slices.Equal(names, tasks) {
+		t.Errorf("broken from the start there are %v", names)
+	}
+	write(`{"agentTools":["ask"]}`)
+	late.changed()
+	if names := late.tools(); len(names) != asks {
+		t.Errorf("whole again there are %v", names)
 	}
 }

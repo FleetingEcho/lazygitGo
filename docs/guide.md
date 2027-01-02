@@ -445,8 +445,10 @@ Fewer tools leave the model more room, and the page says about how much they tak
 the recommended** goes back to showing pages, pull requests and CI, and asking you.
 **Troubleshooting**, **All your repositories** and **What you have selected** say on their
 cards what the agent's model gets to read, and also turn on the matching switch in
-**Settings → Terminal**. Until you tick or untick something, each agent keeps the tools it
-was added with. A new one can show pages, read pull requests, issues and CI, and ask you.
+**Settings → Terminal**. Unticking one of the first two leaves that switch on, because the
+AI chat goes by it too; the card then says so. Until you tick or untick something, each
+agent keeps the tools it was added with. A new one can show pages, read pull requests,
+issues and CI, and ask you.
 
 You can then ask the agent, for example, to:
 

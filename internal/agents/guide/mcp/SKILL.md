@@ -1,6 +1,6 @@
 ---
 name: lazygitgo-mcp
-description: "Use lazygitGo's MCP tools at the right moment: show the user a commit, comparison or pull request in the app instead of describing it, ask them to review changes before they commit, fill in a commit message or a pull request, find out why CI failed, and keep a checkpoint before something risky. Use when the lazygitgo MCP server is connected and the task touches Git, a pull request, an issue or CI."
+description: "Use lazygitGo's MCP tools at the right moment: show the user a commit, comparison or pull request in the app when they want to see it, ask them to review changes before they commit, fill in a commit message or a pull request, find out why CI failed, and keep a checkpoint before something risky. Use when the lazygitgo MCP server is connected and the task touches Git, a pull request, an issue or CI."
 ---
 
 # Working with lazygitGo
@@ -17,7 +17,8 @@ It never commits, pushes, merges or sends anything for you. The `prepare_*` tool
 | The user is at the terminals of lazygitGo | `show_*` opens beside the terminal and leaves it alone. Pass `where: "panel"` whenever the user asks for the right or side panel, on any page, and `tab` when they want the tab |
 | "Open the panel", "show backend there", "follow my terminal again" | `switch_folder_panel` |
 | "Which agents are waiting?", "Take me to that terminal" | `list_terminals`, then `show_terminal`. Nothing is typed there |
-| You are about to describe a diff, a commit or a history | Show it: `show_changes`, `show_commit`, `show_compare`, `show_file_history` |
+| The user wants to see a diff, a commit or a history, or your answer needs them to look at it | `show_changes`, `show_commit`, `show_compare`, `show_file_history` |
+| They only ask what a change does | Answer. Offer to show it, and open nothing unasked |
 | The user says "this" or "what I selected" | `get_selection` |
 | You would have to guess which commit, file or lines they mean | `request_selection` |
 | "Which repository has this branch?", "Where did I last commit?" | `search_workbench`, `list_recent_commits`: they cover all of the user's repositories |
