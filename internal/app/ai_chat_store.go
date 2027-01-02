@@ -258,10 +258,17 @@ func aiName(question string) string {
 
 const aiLeftOut = "(Left out: this was long ago in the chat. Ask for it again if you need it.)"
 
+// aiReadBefore goes with a question that follows looked up things. Nothing else
+// tells the model that the user, or an agent, went on working in between.
+const aiReadBefore = "[From lazygitGo: what your tools returned above was read before this message, and the repository may have changed since. " +
+	"If the answer depends on uncommitted or staged changes, files, branches, commits or conflicts, read them again now, also where you have answered this before.]"
+
 // messages is the chat as the model gets it. ref is the model's.
 func (c *aiChat) messages(ref string) []aichat.Message {
 	var messages []aichat.Message
+	looked := false
 	for i, entry := range c.Entries {
+		looked = looked || len(entry.Results) > 0
 		if i < c.Since {
 			continue
 		}
@@ -286,6 +293,9 @@ func (c *aiChat) messages(ref string) []aichat.Message {
 		}
 		if entry.Seen != "" && !c.Blind {
 			message.Text = "<looking_at>" + entry.Seen + "</looking_at>\n\n" + message.Text
+		}
+		if looked && len(entry.Results) == 0 {
+			message.Text = aiReadBefore + "\n\n" + message.Text
 		}
 		// Two turns of the user's in a row, after an answer that failed or was
 		// stopped, are one: some servers take no other order.

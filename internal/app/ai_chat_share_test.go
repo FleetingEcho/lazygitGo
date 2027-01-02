@@ -88,4 +88,9 @@ func TestAIChatWithoutToolsIsToldWhatItSees(t *testing.T) {
 	if text = aiInstructions(&aiChat{}, aiModel{Tested: aiWithTools}); strings.Contains(text, "prepare_") {
 		t.Error("it is told of tools it does not have")
 	}
+	for _, rule := range []string{"read the state of the repository again", "Never promise that a commit", "hooks, signing, the Git identity"} {
+		if !strings.Contains(text, rule) {
+			t.Errorf("it is not told: %s", rule)
+		}
+	}
 }

@@ -294,3 +294,37 @@ func TestAgentAnswersTellWhatIsSo(t *testing.T) {
 		}
 	}
 }
+
+// The model answered a later question from what it had read for an earlier one,
+// though the files had changed since.
+func TestAIChatIsToldThatWhatItReadMayBeOld(t *testing.T) {
+	ask := func(text string) aiEntry { return aiEntry{Message: aichat.Message{Text: text}} }
+	say := aiEntry{Model: "m", Message: aichat.Message{Assistant: true, Text: "45 days"}}
+	use := aiEntry{Model: "m", Message: aichat.Message{Assistant: true, Calls: []aichat.Call{{ID: "a", Name: "read_diff", Arguments: json.RawMessage(`{}`)}}}}
+	found := aiEntry{Message: aichat.Message{Results: []aichat.Result{{ID: "a", Text: "45"}}}}
+	chat := &aiChat{Entries: []aiEntry{ask("hello"), say, ask("what is staged?"), use, found, say, ask("and now?")}}
+	messages := chat.messages("m")
+	for at, want := range map[int]bool{0: false, 2: false, 4: false, 6: true} {
+		if got := strings.Contains(messages[at].Text, aiReadBefore); got != want {
+			t.Errorf("message %d is told %v: %q", at, got, messages[at].Text)
+		}
+	}
+	if !strings.HasSuffix(messages[6].Text, "and now?") || chat.Entries[6].Text != "and now?" {
+		t.Errorf("the question is changed: %q", messages[6].Text)
+	}
+	// Also where what it read is no longer sent with the chat.
+	chat.Since = 6
+	if messages = chat.messages("m"); len(messages) != 1 || !strings.Contains(messages[0].Text, aiReadBefore) {
+		t.Errorf("%+v", messages)
+	}
+}
+
+// A server on this computer may send on what it gets.
+func TestAIChatDoesNotPromiseThatALocalServerKeepsIt(t *testing.T) {
+	talk := newAITalk(t, func(w io.Writer, n int, body string) { aiSays(w, "Yes.") })
+	w, _ := newAIChatWindow(t, talk)
+	w.frame()
+	if !w.tt.HasText("on this computer. Whether it passes them on depends on how it is set up.") {
+		t.Error("the chat does not say so")
+	}
+}

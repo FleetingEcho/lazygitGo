@@ -321,7 +321,8 @@ window.
 It uses a model of your own. Add one first in **Settings → AI**: a service with your
 API key, such as Anthropic, OpenAI or a server that is compatible with one of them, or a
 model on this computer, such as with Ollama. **Test** there tells whether the model can
-call tools. Without them it can chat, but not look into your repositories.
+call tools. Without them it can chat, but not look into your repositories. A server on
+this computer may itself pass on what it gets, as a proxy does: that depends on its setup.
 
 - With a model added, a new chat shows three things it can do, each with a question to try. Click one and it is in
   the field, for you to change or send. The light bulb at the top of a chat lists
@@ -359,6 +360,7 @@ call tools. Without them it can chat, but not look into your repositories.
   nothing into a terminal and is not told what one shows, apart from an agent's title.
 - "Are there mistakes in my uncommitted changes?" covers what is staged, what is not, and
   new files. A branch that is merged only here, or only on the server, is told as such.
+  A later question in the same chat has it read the repository again.
 - "Which language servers does this project need?" lists them. Ask it to install, update,
   enable, disable or remove some, and it gives you a button that does so; removing asks
   once more. What is on or off is so for all your repositories. It removes only what lazygitGo downloaded, or a server you added to the list.

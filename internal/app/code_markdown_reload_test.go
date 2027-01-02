@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // Discarding changes (or a stash, a pull, another program) rewrites a file the
@@ -118,5 +119,43 @@ func TestCodeMarkdownImageFolderIsShownInFullAndKeptRelative(t *testing.T) {
 	h.app.keepMarkdownImageSettings(chosen, first.markdown.base)
 	if got := h.app.settings.MarkdownImages.Folder; got != outside {
 		t.Fatalf("kept folder = %q, want %q", got, outside)
+	}
+}
+
+// A file that is already changed can be saved again without another Git status:
+// a refresh that finds nothing new still has the editor look at the file, and
+// reads it only where its size or time moved.
+func TestEditorFollowsAnEditThatLeavesTheStatusAlone(t *testing.T) {
+	h := menuTestApp(t)
+	root := useRealCodeWorkspace(t, h, map[string]string{"a.txt": "45 days\n"})
+	document := openRealCodeDocument(t, h, "a.txt")
+	reads := 0
+	read := readWorkingFile
+	readWorkingFile = func(path string) ([]byte, error) { h.app.update(func() { reads++ }); return read(path) }
+	path := filepath.Join(root, "a.txt")
+	write := func(text string, at time.Time) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(path, at, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	hour := time.Now().Add(-time.Hour)
+	for i, text := range []string{"60 days\n", "90 days\n"} {
+		write(text, hour.Add(time.Duration(i)*time.Minute))
+		h.app.refreshQuietDetails()
+		h.waitFor(t, "the editor to show "+text, func() bool { return document.state.Buffer.String() == text })
+	}
+	if document.seenOnDisk == "" {
+		t.Fatal("it does not remember what it compared")
+	}
+	before := reads
+	h.app.refreshQuietDetails()
+	time.Sleep(100 * time.Millisecond)
+	h.refresh()
+	if reads != before {
+		t.Error("an unchanged file was read again")
 	}
 }

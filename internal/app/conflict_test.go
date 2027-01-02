@@ -545,7 +545,7 @@ func TestConflictUndoRejectsInflightResolvedRead(t *testing.T) {
 	mu.Lock()
 	blockRead = true
 	mu.Unlock()
-	h.app.refreshRemoteQuietDetails()
+	h.app.refreshQuietDetails()
 	select {
 	case <-started:
 	case <-time.After(2 * time.Second):

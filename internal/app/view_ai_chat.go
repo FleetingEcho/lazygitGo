@@ -1243,7 +1243,7 @@ func (sh *shell) aiBeginning(chat *aiChat) {
 				ui.DynamicOn(live(func() aiTarget { service, _, _, _ := aiModelFor(chat, *sh.currentSettings()); return service.target() }), func(service aiTarget) {
 					text := trf("Your questions, and the code it reads for them, go to %s (%s).", service.Name, service.Host)
 					if service.Local {
-						text = trf("Your questions, and the code it reads for them, go to %s on this computer.", service.Name)
+						text = trf("Your questions, and the code it reads for them, go to %s on this computer. Whether it passes them on depends on how it is set up.", service.Name)
 					}
 					mutedNote(text).Style(s.TextAlign(s.Center))
 					if service.Exposed {

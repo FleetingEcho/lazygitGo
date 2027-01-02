@@ -4,8 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -100,7 +98,7 @@ func (a *app) requestQuietRefresh() {
 				// tries again.
 				return false
 			}
-			was, now := signSnapshotForWorkspace(a.snapshot, remote), signSnapshotForWorkspace(snapshot, remote)
+			was, now := signSnapshot(a.snapshot), signSnapshot(snapshot)
 			// Worktree counts can change on their own, for example when the
 			// current branch starts tracking a different upstream.
 			if was == now && slices.Equal(a.snapshot.Warnings, snapshot.Warnings) && slices.Equal(a.snapshot.Worktrees, snapshot.Worktrees) {
@@ -112,9 +110,7 @@ func (a *app) requestQuietRefresh() {
 				if a.marksNotPushed() {
 					a.readGraphWork()
 				}
-				if remote {
-					return a.refreshRemoteQuietDetails()
-				}
+				a.refreshQuietDetails()
 				return false
 			}
 			a.applyQuietSnapshot(snapshot, was, now)
@@ -409,18 +405,18 @@ func (a *app) applyQuietSnapshot(snapshot repository.Snapshot, was, now snapshot
 	if refsChanged || filesChanged {
 		a.checkLanguageServerFiles()
 	}
-	if filesChanged {
-		a.refreshCleanCodeDocuments()
-		if a.location.IsRemote() {
-			// Git reported a change, but only the remote service can read its new
-			// details; never fall back to fileSignature's host os.Stat here.
-			a.refreshRemoteQuietDetails()
-		} else if selected.path == "" || fileSignature(old, selected.path) != fileSignature(snapshot, selected.path) {
-			// A file can be saved again without its status changing, and the
-			// diff on screen is then out of date: revalidate it without replacing
-			// the readable pane with a spinner. A changed result paints once.
-			a.requestQuietFileDiff()
-		}
+	a.refreshQuietDetails()
+}
+
+// refreshQuietDetails reads what is on screen of the files again. Git's status
+// does not tell that a file was saved, or staged, once more with as many changed
+// lines as before, so this does not wait for the status to change. The readable
+// pane is never replaced by a spinner, and only a changed result paints. A diff
+// that was not read yet is left to the page that shows it.
+func (a *app) refreshQuietDetails() {
+	a.refreshCleanCodeDocuments()
+	if a.diffKey != "" {
+		a.requestQuietFileDiff()
 	}
 }
 
@@ -491,32 +487,6 @@ func (a *app) reloadVisibleCommitHistory(count int) {
 			return isCommitSection(a.workspaceTab)
 		})
 	}()
-}
-
-// fileState names one file as the working-tree signature does: its status and
-// the size and time on disk, or "!" when it is not there.
-func fileState(root string, file repository.File) string {
-	var b strings.Builder
-	fmt.Fprintf(&b, "%+v\x00", file)
-	info, err := os.Stat(filepath.Join(root, file.Path))
-	if err != nil {
-		b.WriteString("!")
-	} else {
-		fmt.Fprintf(&b, "%d:%d", info.Size(), info.ModTime().UnixNano())
-	}
-	return b.String()
-}
-
-// fileSignature names one file of the working tree as filesSignature does: its
-// status and the size and time on disk. A file that is no longer changed has an
-// empty signature.
-func fileSignature(snapshot repository.Snapshot, path string) string {
-	for _, file := range snapshot.Files {
-		if file.Path == path {
-			return fileState(snapshot.Root, file)
-		}
-	}
-	return ""
 }
 
 // snapshotSigns names the working tree, refs and durable recovery data that a
@@ -593,8 +563,8 @@ func codeFilesSignature(snapshot repository.Snapshot) string {
 }
 
 // filesSignature names the working tree: its changes, the operation Git is in
-// the middle of, and the size and time of every changed file. The stat is what
-// catches a file saved again when its status alone did not move.
+// the middle of. Equal signatures do not claim equal contents: for these see
+// refreshQuietDetails.
 func filesSignature(snapshot repository.Snapshot) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s\x00%s\x00", snapshot.Root, snapshot.Operation)
@@ -602,8 +572,7 @@ func filesSignature(snapshot repository.Snapshot) string {
 		fmt.Fprintf(&b, "%+v\x00", *snapshot.OperationState)
 	}
 	for _, file := range snapshot.Files {
-		b.WriteString(fileState(snapshot.Root, file))
-		b.WriteString("\x00")
+		fmt.Fprintf(&b, "%+v\x00", file)
 	}
 	return b.String()
 }

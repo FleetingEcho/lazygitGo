@@ -13,30 +13,13 @@ import (
 	"github.com/FleetingEcho/lazygitGo/internal/workspace"
 )
 
-func TestRemoteRefreshIgnoresHostStatAndReloadsSameStatusDiff(t *testing.T) {
+func TestRemoteRefreshReloadsSameStatusDiffAndLeavesHostFilesAlone(t *testing.T) {
 	root := t.TempDir()
 	filename := filepath.Join(root, "a.txt")
-	if err := os.WriteFile(filename, []byte("first local version\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	snapshot := repository.Snapshot{Root: root, Branch: "main", Files: []repository.File{changedFile("a.txt")}}
-	beforeLocal := signSnapshotForWorkspace(snapshot, false)
-	beforeRemote := signSnapshotForWorkspace(snapshot, true)
-	// A same-Git-status edit substantially changes the host size/mtime. The SSH
-	// signature must not acquire either fact, even though this exact remote path
-	// also exists and is readable on the host.
 	if err := os.WriteFile(filename, []byte("a much longer second local version\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	afterLocal := signSnapshotForWorkspace(snapshot, false)
-	afterRemote := signSnapshotForWorkspace(snapshot, true)
-	if beforeLocal.files == afterLocal.files {
-		t.Fatal("test did not change the local size/mtime signature")
-	}
-	if beforeRemote != afterRemote {
-		t.Fatalf("remote signature read host metadata:\n%q\n%q", beforeRemote, afterRemote)
-	}
-
+	snapshot := repository.Snapshot{Root: root, Branch: "main", Files: []repository.File{changedFile("a.txt")}}
 	opener := &liveOpener{snapshot: snapshot}
 	s, _, updated := newLiveShell(t, opener)
 	a := openLiveRepo(t, s, updated, root)
@@ -46,8 +29,12 @@ func TestRemoteRefreshIgnoresHostStatAndReloadsSameStatusDiff(t *testing.T) {
 	if _, ok := a.selectedChange(); !ok {
 		t.Fatal("test did not select the remote change")
 	}
-	if signSnapshotForWorkspace(a.snapshot, true) != signSnapshotForWorkspace(opener.current(), true) {
+	if signSnapshot(a.snapshot) != signSnapshot(opener.current()) {
 		t.Fatal("test did not arrange equal remote signatures")
+	}
+	a.beginDiff()
+	for a.cancelDiff != nil {
+		updated.waitForUpdate(t)
 	}
 	generation := a.diffGeneration
 	a.requestQuietRefresh()
@@ -109,17 +96,15 @@ func TestQuietConflictRefreshRepaintsOnlyChangedContent(t *testing.T) {
 			publications := make(chan bool, 2)
 			a.update = func(fn func()) { fn(); publications <- true }
 			a.updateChanged = func(fn func() bool) { publications <- fn() }
-			repaintAtRequest := a.refreshRemoteQuietDetails()
+			a.refreshQuietDetails()
 			var repaintAtCompletion bool
 			select {
 			case repaintAtCompletion = <-publications:
 			case <-time.After(2 * time.Second):
 				t.Fatal("quiet conflict read did not publish")
 			}
-			repainted := repaintAtRequest || repaintAtCompletion
-			if repainted != test.wantRepaint {
-				t.Fatalf("conflict refresh repaint = %v, want %v (request=%v completion=%v)",
-					repainted, test.wantRepaint, repaintAtRequest, repaintAtCompletion)
+			if repaintAtCompletion != test.wantRepaint {
+				t.Fatalf("conflict refresh repaint = %v, want %v", repaintAtCompletion, test.wantRepaint)
 			}
 			sameState := a.conflictState == state && a.conflictView == view && a.conflictDiffState == review
 			if sameState != test.wantSameState {
@@ -171,7 +156,7 @@ func TestQuietConflictRefreshPreservesUndoHistory(t *testing.T) {
 	publications := make(chan bool, 2)
 	a.update = func(fn func()) { fn(); publications <- true }
 	a.updateChanged = func(fn func() bool) { publications <- fn() }
-	a.refreshRemoteQuietDetails()
+	a.refreshQuietDetails()
 	select {
 	case <-publications:
 	case <-time.After(2 * time.Second):

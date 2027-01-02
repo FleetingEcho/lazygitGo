@@ -902,3 +902,49 @@ func TestQuietRefreshRepaintsBisectState(t *testing.T) {
 		t.Fatalf("bisect state did not reach the workspace: %+v", a.snapshot.Bisect)
 	}
 }
+
+// A file saved again with as many changed lines as before has the same Git
+// status. The diff on screen has to follow all the same, also where another
+// file changed its status at that moment.
+func TestLocalQuietRefreshShowsAnEditThatLeavesTheStatusAlone(t *testing.T) {
+	patch := func(text string) repository.Diff {
+		return repository.Diff{Kind: "Unstaged", Patch: "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-14 days\n+" + text + "\n"}
+	}
+	opener := &liveOpener{snapshot: repository.Snapshot{Root: t.TempDir(), Branch: "main", Files: []repository.File{changedFile("a.txt")}}}
+	s, _, updated := newLiveShell(t, opener)
+	s.activeApp().workspaceTab = sectionChanges
+	a := openLiveRepo(t, s, updated, opener.snapshot.Root)
+	a.changeRows = a.changeRowsFrom(a.snapshot.Files)
+	a.selectedFile = changeRowIndex(a.changeRows, "a.txt", false)
+	session := &controlledRemoteDiffSession{Session: a.session, response: patch("45 days")}
+	a.session = session
+	a.beginDiff()
+	for a.cancelDiff != nil {
+		updated.waitForUpdate(t)
+	}
+	refresh := func(text string) {
+		t.Helper()
+		started, release := session.respond(patch(text))
+		close(release)
+		a.requestQuietRefresh()
+		drainUntil(t, updated, "the quiet refresh", func() bool { return !a.refreshBusy })
+		select {
+		case <-started:
+		case <-time.After(2 * time.Second):
+			t.Fatalf("the diff was not read again for %q", text)
+		}
+		drainUntil(t, updated, "the diff", func() bool { return a.cancelDiff == nil })
+		if a.diffPatch != patch(text).Patch {
+			t.Fatalf("the page shows %q, want %q", a.diffPatch, text)
+		}
+	}
+	seq := a.snapshotSeq
+	refresh("60 days")
+	if a.snapshotSeq != seq {
+		t.Fatal("the test changed the status too")
+	}
+	next := opener.current()
+	next.Files = []repository.File{changedFile("a.txt"), changedFile("b.txt")}
+	opener.set(next)
+	refresh("90 days")
+}

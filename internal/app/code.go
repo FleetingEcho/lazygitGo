@@ -211,9 +211,12 @@ type codeDocument struct {
 	// breadcrumbMemo and stickyMemo cache this frame's symbol-breadcrumb
 	// results: both are recomputed only when the buffer version, the anchor
 	// offset or the symbols slice changes, never per idle frame.
-	breadcrumbMemo  breadcrumbMemo
-	stickyMemo      breadcrumbMemo
-	localStamp      localFileStamp
+	breadcrumbMemo breadcrumbMemo
+	stickyMemo     breadcrumbMemo
+	localStamp     localFileStamp
+	// seenOnDisk is the size and time of the file that localStamp was last
+	// compared with, "" where it has to be read to know.
+	seenOnDisk      string
 	localStampKnown bool
 	// encoding is how the file on disk holds the text, which the buffer has as
 	// UTF-8. The stamps are of the file's own bytes.
@@ -1543,11 +1546,23 @@ func (a *app) refreshCleanCodeDocuments() {
 		if onDisk == "" {
 			onDisk = filepath.Join(a.snapshot.Root, filepath.FromSlash(path))
 		}
-		stamp, version := document.localStamp, document.state.Buffer.Version()
+		stamp, version, seen := document.localStamp, document.state.Buffer.Version(), document.seenOnDisk
 		read := readWorkingFile
 		limit := editorLimit(path)
 		go func() {
 			defer a.recoverBackground()
+			info, err := os.Stat(onDisk)
+			if err != nil {
+				return
+			}
+			now := fmt.Sprintf("%d:%d", info.Size(), info.ModTime().UnixNano())
+			if now == seen {
+				return
+			}
+			if time.Since(info.ModTime()) < 2*time.Second {
+				// Some disks tell time in seconds: it may be saved again in this one.
+				now = ""
+			}
 			// A file that has grown past the limit keeps the text it had.
 			if tooLarge, err := editorFileSize(onDisk, limit); err != nil || tooLarge > 0 {
 				return
@@ -1558,7 +1573,16 @@ func (a *app) refreshCleanCodeDocuments() {
 			}
 			changed := stampLocalFile(data)
 			content, encoding := textencoding.Decode(data)
-			if changed == stamp || bytes.IndexByte(content, 0) >= 0 || hasHugeLine(content) {
+			if changed == stamp {
+				a.updateChanged(func() bool {
+					if document.localStamp == stamp {
+						document.seenOnDisk = now
+					}
+					return false
+				})
+				return
+			}
+			if bytes.IndexByte(content, 0) >= 0 || hasHugeLine(content) {
 				return
 			}
 			a.updateChanged(func() bool {
@@ -1569,7 +1593,7 @@ func (a *app) refreshCleanCodeDocuments() {
 					return false
 				}
 				position, scrollY := document.state.CursorPos(), document.state.ScrollY()
-				document.localStamp, document.encoding = changed, encoding
+				document.localStamp, document.encoding, document.seenOnDisk = changed, encoding, now
 				document.localStampKnown = true
 				document.state.Buffer.Reset(string(content))
 				a.advanceEditorHistory(document, "External")
