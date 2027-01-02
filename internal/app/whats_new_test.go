@@ -368,6 +368,42 @@ func TestEarlierNewsStandsUnderItsOwnHeading(t *testing.T) {
 	a.settingsChanged()
 }
 
+// The AI chat, MCP and windows from tabs are told of before all others, on Home as
+// in the dialog, also the one that there is nothing to open for.
+func TestTheHighlightsStandFirst(t *testing.T) {
+	(&fakeHost{}).use(t)
+	a, tt := newsPicker(t, true)
+	ids := func(news []featureNews) (ids []string) {
+		for _, feature := range news {
+			ids = append(ids, feature.id)
+		}
+		return ids
+	}
+	want := []string{"ai-chat", "connect-agents", "tab-windows"}
+	if got := ids(unseenNews(a.newsInOrder(), nil)); !slices.Equal(got, want) {
+		t.Errorf("Home tells of %q", got)
+	}
+	if first := highlights(a.newsInOrder()); first != len(want) || slices.ContainsFunc(a.newsInOrder()[first:], func(feature featureNews) bool { return feature.highlight }) {
+		t.Errorf("%d highlights stand first", first)
+	}
+	a.openWhatsNew()
+	tt.Resize(1280, 2000)
+	for range 3 {
+		redraw()
+		tt.Frame()
+	}
+	last, okLast := tt.Find("Drag a tab out into a window of its own")
+	heading, ok := tt.Find("Also new")
+	if _, there := tt.Find("Try Drag a tab out into a window of its own"); !ok || !okLast || last.Y >= heading.Y || there {
+		t.Errorf("the last highlight at %v, the heading at %v, to be tried: %v", last, heading, there)
+	}
+	// What is turned off is not told of.
+	a.settings.AIOff, a.settings.MCPOff = true, true
+	if got := ids(a.newsInOrder()[:highlights(a.newsInOrder())]); !slices.Equal(got, want[2:]) {
+		t.Errorf("with both off: %q", got)
+	}
+}
+
 func TestTheFlitNewsOpensCodeSearch(t *testing.T) {
 	h := menuTestApp(t)
 	a := h.app

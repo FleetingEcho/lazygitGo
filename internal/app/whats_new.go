@@ -27,17 +27,26 @@ type featureNews struct {
 	// ai is set for what is gone while the AI chat is turned off, and mcp for what
 	// is gone without MCP.
 	ai, mcp bool
+	// highlight is set for the few that matter most. They stand before all others,
+	// larger, and Home tells of them first.
+	highlight bool
 }
 
-// recentNews is how many of the newest features the dialog calls new. Those
-// after them move under its earlier highlights as features are added.
-const recentNews = 10
+// recentNews is how many of the newest features the dialog calls new, with the
+// highlights. Those after them move under its earlier highlights as features are added.
+const recentNews = 12
 
 // whatsNew has the features, new ones first. Home and the dialog put those that
 // can be tried before the others, among the recent and the earlier ones alike.
 // The dialog scrolls, so older ones can stay.
 func whatsNew() []featureNews {
 	return []featureNews{
+		{id: "ai-chat", highlight: true, ai: true, title: "Chat with an AI about your code", text: "Ask about your code, its history, your changes, pull requests and CI, or have it open any page or repository. It floats over every tab, and changes nothing unless you press a button for it. Use your own API key or a model on this computer: add it in Settings > AI. The light bulb in a chat lists all it can do.",
+			icon: sparkIcon, try: func(a *app) { a.closeWhatsNew(); a.openAIChat() }},
+		{id: "connect-agents", highlight: true, mcp: true, title: "Connect your coding agents in one step", text: "With MCP, Claude Code, Codex, OpenCode, Pi and others show you files, changes and pull requests right in lazygitGo, and ask you about them there. MCP at the bottom of Home adds them, and you choose what they may use. It is off until you start it.",
+			icon: plugIcon, try: func(a *app) { a.openAgentDialog() }},
+		{id: "tab-windows", highlight: true, title: "Drag a tab out into a window of its own", text: "Drag a tab out of the window to give it one of its own, on another screen for example, or drag it into another window. Its terminals run on. A right-click on the tab has Move tab to new window too.",
+			icon: newWindowIcon},
 		{id: newYearNews, title: "Happy New Year!", text: "Ten seconds of fireworks to welcome 2027. If you missed them, or would like to see them again, they are here.",
 			icon: sparkIcon, try: func(a *app) { a.tryNewYear() }},
 		{id: "ai-chat-files", ai: true, title: "Open the files that the AI names", text: "Click a file and line in an answer of the AI chat, such as main.go:12, and the Editor goes there. Answers also come in smoothly now, however long they are, and what you select stays selected while the AI writes.",
@@ -52,12 +61,8 @@ func whatsNew() []featureNews {
 			icon: sparkIcon, try: func(a *app) { a.tryTerminals() }},
 		{id: "panel-more-tabs", title: "Fewer icons on the folder panel", text: "The last five tabs beside the terminals are now behind a More button. Open it to drag them into another order or out to the bar, and drop a tab on it to put that one away.",
 			icon: moreIcon, try: func(a *app) { a.tryTerminals() }},
-		{id: "ai-chat", ai: true, title: "Chat with an AI about your code", text: "A window that floats over every tab. It reads your files, changes and history to answer, and changes nothing itself. Use your own API key or a model on this computer: add it in Settings > AI.",
-			icon: sparkIcon, try: func(a *app) { a.closeWhatsNew(); a.openAIChat() }},
 		{id: "agent-work", title: "See what an agent did, and roll it back", text: "Right-click an agent in the Agents list for the files, commits and Git commands of its work. Roll back one change, a file or everything. The Safety Journal can bring it back.",
 			icon: historyIcon, inRepository: true, try: func(a *app) { a.closeWhatsNew(); a.openAgentWork("") }},
-		{id: "connect-agents", mcp: true, title: "Connect your coding agents in one step", text: "MCP at the bottom of Home adds lazygitGo to Claude Code, Codex, OpenCode, Pi and others. Look up what each tool does, install the skill, and see what your agents did lately. It is off until you start it.",
-			icon: plugIcon, try: func(a *app) { a.openAgentDialog() }},
 		{id: "local-files-safer", title: "Your local files are safer", text: "A pull, a merge or another Git action now stops before it would replace a file that Git ignores, such as your local settings, and tells you its name. Files you delete in the Editor go to your system's trash.",
 			icon: folderIcon},
 		{id: "better-graph", title: "The Graph is faster and easier to use", text: "In a large repository the Graph opens sooner, and it now shows every branch from the start. Highlighting your branch takes you straight to it, even thousands of commits down. One click hides merge commits, and another takes you back to the top.",
@@ -311,12 +316,13 @@ func (a *app) canTry(feature featureNews) bool {
 }
 
 // newsInOrder is what's new with the features that can be tried from here
-// first, each part in the order of the list. The recent ones stay before the
-// earlier ones.
+// first, each part in the order of the list. The highlights stay before the other
+// recent ones, and those before the earlier ones.
 func (a *app) newsInOrder() []featureNews {
 	news := a.news()
 	recent := min(recentNews, len(news))
-	for _, part := range [][]featureNews{news[:recent], news[recent:]} {
+	first := highlights(news)
+	for _, part := range [][]featureNews{news[first:recent], news[recent:]} {
 		slices.SortStableFunc(part, func(x, y featureNews) int {
 			switch open := a.canTry(x); {
 			case open == a.canTry(y):
@@ -328,6 +334,14 @@ func (a *app) newsInOrder() []featureNews {
 		})
 	}
 	return news
+}
+
+// highlights is how many features at the head of the news are highlights.
+func highlights(news []featureNews) int {
+	if at := slices.IndexFunc(news, func(feature featureNews) bool { return !feature.highlight }); at >= 0 {
+		return at
+	}
+	return len(news)
 }
 
 // homeNewsRows is how many features fit beside the recent repositories in a
@@ -425,6 +439,28 @@ func (a *app) featureNewsRow(feature featureNews, brief bool) {
 	})
 }
 
+// featureHighlight is one of the features that matter most, in the dialog.
+func (a *app) featureHighlight(feature featureNews) {
+	ui.DynamicOn(live(func() bool { return a.canTry(feature) }), func(open bool) {
+		card := ui.Row()
+		if open {
+			card = navButtonBase().Label(trf("Try %s", tr(feature.title))).Style(s.Hover(s.Background(s.Palette.Accent.Alpha(0.18)))).
+				OnClick(handler(func() { feature.try(a) }))
+		}
+		card.Key(feature.title).Style(s.Direction(s.Horizontal), s.Width(s.Fill), s.Align(s.Start), s.Gap(12), s.Padding(12, 14), cockpitRadius(2),
+			s.Background(s.Palette.Accent.Alpha(0.1)), s.BorderWidth(1), s.BorderColor(s.Palette.Accent.Alpha(0.45))).Children(func() {
+			ui.Icon(feature.icon).Style(s.FontSize(20), s.NoShrink(true), s.TextColor(s.Palette.Accent))
+			ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(4)).Children(func() {
+				ui.Text(tr(feature.title)).Style(s.FontSize(15), s.FontWeight(s.Bold), s.TextAlign(s.Start))
+				ui.Text(tr(feature.text)).Style(s.FontSize(12), s.TextAlign(s.Start), s.TextColor(s.Palette.TextMuted))
+			})
+			if open {
+				ui.Icon(chevronRightIcon).Style(s.FontSize(13), s.NoShrink(true), s.AlignSelf(s.Center), s.TextColor(s.Palette.TextMuted))
+			}
+		})
+	})
+}
+
 // whatsNewModal lists every feature still told of.
 func (a *app) whatsNewModal() {
 	modalOverlay(func() bool { return a.whatsNewOpen }, func() {
@@ -446,10 +482,24 @@ func (a *app) whatsNewModal() {
 				ui.ScrollView().Style(s.Width(s.Fill), s.MinHeight(0), s.Shrink(1)).Children(func() {
 					ui.Column().Style(s.Width(s.Fill), s.Gap(2),
 						themed(func(t *ui.Theme) s.Attr { return s.Padding(0, scrollbarGutter(t), 0, 0) })).Children(func() {
-						for i, feature := range a.newsInOrder() {
-							if i == recentNews {
-								ui.Text(tr("Earlier highlights")).Role(ui.RoleHeading).Style(s.FontSize(13), s.FontWeight(s.Bold),
-									s.TextColor(s.Palette.TextMuted), s.Padding(16, 8, 6))
+						news := a.newsInOrder()
+						first := highlights(news)
+						heading := func(text string) {
+							ui.Text(tr(text)).Role(ui.RoleHeading).Style(s.FontSize(13), s.FontWeight(s.Bold),
+								s.TextColor(s.Palette.TextMuted), s.Padding(16, 8, 6))
+						}
+						if first > 0 {
+							ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+								for _, feature := range news[:first] {
+									// Each in a box of its own, or buttons stand further apart.
+									ui.Column().Style(s.Width(s.Fill), s.NoShrink(true)).Children(func() { a.featureHighlight(feature) })
+								}
+							})
+							heading("Also new")
+						}
+						for i, feature := range news[first:] {
+							if i+first == recentNews {
+								heading("Earlier highlights")
 							}
 							a.featureNewsRow(feature, false)
 						}
