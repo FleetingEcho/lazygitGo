@@ -28,7 +28,7 @@ type featureNews struct {
 	// is gone without MCP.
 	ai, mcp bool
 	// highlight is set for the few that matter most. They stand before all others,
-	// larger, and Home tells of them first.
+	// and Home tells of them first.
 	highlight bool
 }
 
@@ -41,11 +41,11 @@ const recentNews = 12
 // The dialog scrolls, so older ones can stay.
 func whatsNew() []featureNews {
 	return []featureNews{
-		{id: "ai-chat", highlight: true, ai: true, title: "Chat with an AI about your code", text: "Ask about your code, its history, your changes, pull requests and CI, or have it open any page or repository. It floats over every tab, and changes nothing unless you press a button for it. Use your own API key or a model on this computer: add it in Settings > AI. The light bulb in a chat lists all it can do.",
+		{id: "ai-chat", highlight: true, ai: true, title: "Chat with an AI about your code", text: "Ask about your code, changes, pull requests and CI, or have it open any page. It changes nothing unless you press a button. Add your own model in Settings > AI.",
 			icon: sparkIcon, try: func(a *app) { a.closeWhatsNew(); a.openAIChat() }},
-		{id: "connect-agents", highlight: true, mcp: true, title: "Connect your coding agents in one step", text: "With MCP, Claude Code, Codex, OpenCode, Pi and others show you files, changes and pull requests right in lazygitGo, and ask you about them there. MCP at the bottom of Home adds them, and you choose what they may use. It is off until you start it.",
+		{id: "connect-agents", highlight: true, mcp: true, title: "Connect your coding agents in one step", text: "With MCP, Claude Code, Codex and others show you files, changes and pull requests in lazygitGo, and ask you about them. You choose what they may use.",
 			icon: plugIcon, try: func(a *app) { a.openAgentDialog() }},
-		{id: "tab-windows", highlight: true, title: "Drag a tab out into a window of its own", text: "Drag a tab out of the window to give it one of its own, on another screen for example, or drag it into another window. Its terminals run on. A right-click on the tab has Move tab to new window too.",
+		{id: "tab-windows", highlight: true, title: "Drag a tab out into a window of its own", text: "Drop it outside the window, on another screen for example, or in another window. Its terminals run on.",
 			icon: newWindowIcon},
 		{id: newYearNews, title: "Happy New Year!", text: "Ten seconds of fireworks to welcome 2027. If you missed them, or would like to see them again, they are here.",
 			icon: sparkIcon, try: func(a *app) { a.tryNewYear() }},
@@ -422,10 +422,19 @@ func (a *app) featureNewsRow(feature featureNews, brief bool) {
 				OnClick(handler(func() { feature.try(a) }))
 		}
 		row.Key(feature.title).Style(s.Direction(s.Horizontal), s.Width(s.Fill), s.Align(s.Center), s.Gap(10), s.Padding(6, 8), cornerRadius(6)).Children(func() {
-			ui.Icon(feature.icon).Style(s.FontSize(15), s.NoShrink(true), s.TextColor(s.Palette.Accent))
+			icon := func() { ui.Icon(feature.icon).Style(s.FontSize(15), s.NoShrink(true), s.TextColor(s.Palette.Accent)) }
+			if feature.highlight && !brief {
+				ui.Row().Style(s.Width(30), s.Height(30), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center), cornerRadius(7),
+					s.Background(s.Palette.Accent.Alpha(0.14))).Children(icon)
+			} else {
+				icon()
+			}
 			ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
 				title := ui.Text(tr(feature.title)).Style(s.FontSize(13), s.TextAlign(s.Start))
 				text := ui.Text(tr(feature.text)).Style(s.FontSize(11), s.TextAlign(s.Start), s.TextColor(s.Palette.TextMuted))
+				if feature.highlight {
+					title.Style(s.FontWeight(s.Bold))
+				}
 				if brief {
 					title.Style(s.SingleLine(true), s.Ellipsis("…"))
 					text.Style(s.SingleLine(true), s.Ellipsis("…"))
@@ -434,28 +443,6 @@ func (a *app) featureNewsRow(feature featureNews, brief bool) {
 			})
 			if open {
 				ui.Text(tr("Try it")).Style(s.FontSize(12), s.FontWeight(s.Semibold), s.SingleLine(true), s.NoShrink(true), s.TextColor(s.Palette.Accent))
-			}
-		})
-	})
-}
-
-// featureHighlight is one of the features that matter most, in the dialog.
-func (a *app) featureHighlight(feature featureNews) {
-	ui.DynamicOn(live(func() bool { return a.canTry(feature) }), func(open bool) {
-		card := ui.Row()
-		if open {
-			card = navButtonBase().Label(trf("Try %s", tr(feature.title))).Style(s.Hover(s.Background(s.Palette.Accent.Alpha(0.18)))).
-				OnClick(handler(func() { feature.try(a) }))
-		}
-		card.Key(feature.title).Style(s.Direction(s.Horizontal), s.Width(s.Fill), s.Align(s.Start), s.Gap(12), s.Padding(12, 14), cockpitRadius(2),
-			s.Background(s.Palette.Accent.Alpha(0.1)), s.BorderWidth(1), s.BorderColor(s.Palette.Accent.Alpha(0.45))).Children(func() {
-			ui.Icon(feature.icon).Style(s.FontSize(20), s.NoShrink(true), s.TextColor(s.Palette.Accent))
-			ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(4)).Children(func() {
-				ui.Text(tr(feature.title)).Style(s.FontSize(15), s.FontWeight(s.Bold), s.TextAlign(s.Start))
-				ui.Text(tr(feature.text)).Style(s.FontSize(12), s.TextAlign(s.Start), s.TextColor(s.Palette.TextMuted))
-			})
-			if open {
-				ui.Icon(chevronRightIcon).Style(s.FontSize(13), s.NoShrink(true), s.AlignSelf(s.Center), s.TextColor(s.Palette.TextMuted))
 			}
 		})
 	})
@@ -488,18 +475,12 @@ func (a *app) whatsNewModal() {
 							ui.Text(tr(text)).Role(ui.RoleHeading).Style(s.FontSize(13), s.FontWeight(s.Bold),
 								s.TextColor(s.Palette.TextMuted), s.Padding(16, 8, 6))
 						}
-						if first > 0 {
-							ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
-								for _, feature := range news[:first] {
-									// Each in a box of its own, or buttons stand further apart.
-									ui.Column().Style(s.Width(s.Fill), s.NoShrink(true)).Children(func() { a.featureHighlight(feature) })
-								}
-							})
-							heading("Also new")
-						}
-						for i, feature := range news[first:] {
-							if i+first == recentNews {
+						for i, feature := range news {
+							switch {
+							case i == recentNews:
 								heading("Earlier highlights")
+							case i == first && first > 0:
+								heading("Also new")
 							}
 							a.featureNewsRow(feature, false)
 						}
