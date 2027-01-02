@@ -431,7 +431,7 @@ green while MCP is running. In the dialog:
 - **Tools** is where you tick the parts that agents may use. It also says what each
   tool does, with something to tell your agent;
 - **Skill** teaches agents when to use the tools. They work without it. Install it for all of them, or for
-  one;
+  one, or download it as a file to put elsewhere;
 - **Recent calls** lists what agents did since lazygitGo was opened.
 
 Before an agent's settings change, lazygitGo keeps a copy in `agent-backups` in its

@@ -499,6 +499,9 @@ func (a *app) agentSkillPage() {
 			ui.Text(tr("lazygitGo skill")).Style(s.FontWeight(s.Bold))
 			agentMuted(tr("Teaches agents when to use which tool. They work without it, but think of the tools less often."))
 		})
+		iconButton("Download the skill", "Download SKILL.md, to put it where you like. Agents look for it in a folder named lazygitgo-mcp.", downloadIcon, nil, func() {
+			a.downloadCodeMarkdown("SKILL.md", string(agents.MCPGuide.Text()))
+		})
 		navButton(tr("Preview")).Style(s.NoShrink(true)).OnClick(handler(func() { d.preview = true }))
 	})
 	if len(d.skill) > 0 {

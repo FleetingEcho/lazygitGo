@@ -43,11 +43,12 @@ func (a *app) actionDialog(shown func() bool, width float32, label string, close
 
 // onPressOutside runs fn for a press outside a panel. One in a menu that the
 // window draws over the panel, as it does on Linux, is not: the menu is no part
-// of the panel, and has yet to run the item that was pressed.
+// of the panel, and has yet to run the item that was pressed. Nor is one on a
+// notification, which lies above every panel.
 func onPressOutside(panel ui.Element, fn func()) {
 	window := ui.Current()
 	panel.OnPressOutside(safeEvent0(func() {
-		if !window.PopoverMenuOpen() {
+		if !window.PopoverMenuOpen() && !toastPressed {
 			fn()
 		}
 	}))

@@ -216,6 +216,38 @@ func TestAgentDialogInstallsTheSkillForAllOrOne(t *testing.T) {
 	}
 }
 
+func TestAgentDialogDownloadsTheSkill(t *testing.T) {
+	withAgentPrograms(t, nil, nil)
+	w := newAgentWindow(t)
+	a := w.s.activeApp()
+	a.openAgentDialog()
+	a.agentDialog.page = agentPageSkill
+	w.until("the button", func() bool { return w.sees("Download the skill") })
+	w.screenshot("skill-download")
+	dialog := &saveDialog{path: filepath.Join(t.TempDir(), "SKILL.md"), done: make(chan struct{})}
+	stubSaveDialog(t, dialog)
+	w.click("Download the skill")
+	w.until("the file", func() bool { return w.tt.HasText("Saved Markdown") })
+	if text, err := os.ReadFile(dialog.path); err != nil || string(text) != string(agents.MCPGuide.Text()) || dialog.opts.DefaultPath != "SKILL.md" {
+		t.Errorf("%v, offered as %q: %.80q", err, dialog.opts.DefaultPath, text)
+	}
+	w.screenshot("skill-downloaded")
+	// Canceled, nothing is written or said.
+	w.click("Dismiss notification")
+	w.until("the notification to go", func() bool { return !w.tt.HasText("Saved Markdown") })
+	canceled := &saveDialog{done: make(chan struct{})}
+	stubSaveDialog(t, canceled)
+	w.click("Download the skill")
+	<-canceled.done
+	w.frame()
+	if !a.agentDialog.open || w.tt.HasText("Could not save") {
+		t.Error("canceling is taken for a failure")
+	}
+	// The notification was no press outside the dialog, as one beside it is.
+	w.tt.ClickAt(ui.Point{X: 60, Y: 500})
+	w.until("the dialog to close", func() bool { return !a.agentDialog.open })
+}
+
 func TestAgentToolsAreAllExplained(t *testing.T) {
 	groups := map[string]bool{}
 	for _, group := range agentToolGroups {

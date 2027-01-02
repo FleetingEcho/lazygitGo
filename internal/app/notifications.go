@@ -719,7 +719,19 @@ func toastViewport(topInset float32) {
 // shows a spinner.
 const toastWorking = "working"
 
+// toastPressed is set while the pointer is down on a notification, for
+// onPressOutside.
+var toastPressed bool
+
 func toastCard(toast ui.ToastParts) {
+	toast.Root.ObserveInput(func(event ui.InputEvent) {
+		switch event.Kind {
+		case ui.InputPointerDown:
+			toastPressed = true
+		case ui.InputPointerUp:
+			toastPressed = false
+		}
+	})
 	icon := appIcon
 	color := s.Palette.Accent
 	switch toast.Type {

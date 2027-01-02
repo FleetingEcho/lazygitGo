@@ -170,6 +170,8 @@ func agentDialogTranslations() map[string][6]string {
 		"List what it has under way":                                      {"列出它正在进行的操作", "列出它正在進行的操作", "進行中の処理を一覧にする", "진행 중인 작업 나열", "Listar lo que tiene en marcha", "Lister ce qu’il a en cours"},
 
 		// The skill.
+		"Download the skill": {"下载技能", "下載技能", "スキルをダウンロード", "스킬 다운로드", "Descargar la skill", "Télécharger le skill"},
+		"Download SKILL.md, to put it where you like. Agents look for it in a folder named lazygitgo-mcp.": {"下载 SKILL.md，自行存放到需要的位置。Agent 会在名为 lazygitgo-mcp 的文件夹里查找它。", "下載 SKILL.md，自行存放到需要的位置。Agent 會在名為 lazygitgo-mcp 的資料夾裡尋找它。", "SKILL.md をダウンロードして、好きな場所に置けます。エージェントは lazygitgo-mcp という名前のフォルダー内を探します。", "SKILL.md를 다운로드해 원하는 곳에 둘 수 있습니다. 에이전트는 lazygitgo-mcp라는 폴더에서 이 파일을 찾습니다.", "Descarga SKILL.md para guardarlo donde quieras. Los agentes lo buscan en una carpeta llamada lazygitgo-mcp.", "Téléchargez SKILL.md pour le placer où vous voulez. Les agents le cherchent dans un dossier nommé lazygitgo-mcp."},
 		"lazygitGo skill": {"lazygitGo 技能", "lazygitGo 技能", "lazygitGo スキル", "lazygitGo 스킬", "Skill de lazygitGo", "Skill lazygitGo"},
 		"Teaches agents when to use which tool. They work without it, but think of the tools less often.": {"教 agent 什么时候用哪个工具。不装也能用，只是它们较少想到这些工具。", "教 agent 什麼時候用哪個工具。不裝也能用，只是它們較少想到這些工具。", "どのツールをいつ使うかをエージェントに教えます。なくても動きますが、ツールを思い出しにくくなります。", "어떤 도구를 언제 쓸지 에이전트에게 알려 줍니다. 없어도 작동하지만 도구를 덜 떠올립니다.", "Enseña a los agentes cuándo usar cada herramienta. Funcionan sin ella, pero piensan menos en las herramientas.", "Apprend aux agents quand utiliser quel outil. Ils fonctionnent sans, mais pensent moins souvent aux outils."},
 		"All agents": {"所有 agent", "所有 agent", "すべてのエージェント", "모든 에이전트", "Todos los agentes", "Tous les agents"},
