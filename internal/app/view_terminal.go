@@ -209,6 +209,8 @@ type terminalState struct {
 	mounts map[*terminal.Terminal]*terminalViewMount
 	// pageTools are the buttons of the Terminals page in the bar of the shells.
 	pageTools func()
+	// pageChat is the button of the AI chats there, which a narrow bar keeps.
+	pageChat func()
 	// peeked is the shell shown over the page, 0 for none.
 	peeked uint64
 	// renameID and renameGroup identify the split or top-level tab in the
@@ -1527,6 +1529,9 @@ func (a *app) terminalPane(page bool) {
 			a.terminalTabsView()
 			if page {
 				a.terminalsCardButton(size)
+				if chat := a.term.pageChat; chat != nil {
+					chat()
+				}
 				if tools := a.term.pageTools; tools != nil {
 					// In a narrow bar the tabs need the room.
 					ui.Show(func() bool { width := size.Get().Width; return width <= 0 || width >= terminalsCardButtonW }, tools)

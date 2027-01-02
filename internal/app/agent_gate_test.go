@@ -157,7 +157,7 @@ func TestAgentGateFollowsItsSwitch(t *testing.T) {
 	}
 	w.s.keepAgentGates(a.settings)
 	<-client.asked
-	a.setAIOff(true)
+	a.setMCPOff(true)
 	if gate.close != nil {
 		t.Error("it stays open with MCP turned off")
 	}

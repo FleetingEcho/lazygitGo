@@ -207,7 +207,7 @@ type agentDialog struct {
 }
 
 func (a *app) openAgentDialog() {
-	if a.settings.AIOff {
+	if a.settings.MCPOff {
 		return
 	}
 	if a.settingsUI.open {
@@ -249,25 +249,34 @@ func (a *app) setAgentControl(on bool) {
 }
 
 // mcpOn says that coding agents may call.
-func (s *appSettings) mcpOn() bool { return s.AgentControl && !s.AIOff }
+func (s *appSettings) mcpOn() bool { return s.AgentControl && !s.MCPOff }
 
-// setAIOff takes the AI chat and MCP out of the app, or brings them back as they
-// were. What either has under way ends.
-func (a *app) setAIOff(off bool) {
-	a.settings.AIOff = off
+// setMCPOff takes MCP out of the app, or brings it back as it was. What agents
+// have under way ends.
+func (a *app) setMCPOff(off bool) {
+	a.settings.MCPOff = off
 	a.settingsChanged()
 	if off {
 		a.closeAgentDialog()
 	}
+	if sh := a.shell(); sh != nil {
+		sh.keepAgentGates(a.settings)
+		if off {
+			sh.agents.stopAll()
+			sh.invalidate()
+		}
+	}
+}
+
+// setAIOff takes the AI chat out of the app, or brings it back as it was. Answers
+// that are being written end.
+func (a *app) setAIOff(off bool) {
+	a.settings.AIOff = off
+	a.settingsChanged()
 	sh := a.shell()
-	if sh == nil {
+	if sh == nil || !off {
 		return
 	}
-	sh.keepAgentGates(a.settings)
-	if !off {
-		return
-	}
-	sh.agents.stopAll()
 	sh.ai.view.open, sh.ai.clearing = false, false
 	for _, chat := range sh.ai.chats {
 		if chat.busy() {

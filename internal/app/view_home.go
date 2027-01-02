@@ -401,8 +401,8 @@ func (a *app) pickerFooterView() {
 					aiChatSpark(13, func(t *ui.Theme) s.Color { return t.TextMuted }, a.shell)
 					ui.Text(tr("AI chat")).Style(s.FontSize(11), s.SingleLine(true))
 				}).OnClick(handler(a.toggleAIChat))
-				a.agentChip(quiet)
 			})
+			ui.Show(liveBool(func() bool { return !a.settings.MCPOff }), func() { a.agentChip(quiet) })
 			navButtonBase().Label(tr("Command line")).Tooltip(tr("What you can do with the lazygitgo command")).
 				Style(quiet, s.Padding(0, 7), s.Gap(6)).Children(func() {
 				ui.Icon(terminalIcon).Style(s.FontSize(13))

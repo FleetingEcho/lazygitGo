@@ -171,9 +171,9 @@ func (b agentBridge) allowed() bool {
 	content, err := os.ReadFile(filepath.Join(b.data, settingsFile))
 	var kept struct {
 		AgentControl bool `json:"agentControl"`
-		AIOff        bool `json:"aiOff"`
+		MCPOff       bool `json:"mcpOff"`
 	}
-	return err == nil && json.Unmarshal(content, &kept) == nil && kept.AgentControl && !kept.AIOff
+	return err == nil && json.Unmarshal(content, &kept) == nil && kept.AgentControl && !kept.MCPOff
 }
 
 // start opens the app. It is there for open_repository only: anything else is of

@@ -223,16 +223,21 @@ func (sh *shell) aiButtonView() {
 }
 
 // aiChatAtFoot says the page has a button for the chats itself: at its foot, or
-// above the list of the Terminals. The Timeline has none.
+// in the bar of the Terminals. The Timeline has none.
 func (a *app) aiChatAtFoot() bool { return a.pageKind() != 2 }
 
-// terminalsAIButton opens the chats above the list of the Terminals, and in the
-// strip that it folds to.
+// terminalsListAIButton is the button for the chats in the list of the Terminals,
+// while the bar that has it is not on show.
+func (st *terminalsState) terminalsListAIButton() {
+	ui.Show(live(func() bool { return st.target == nil || st.card.hidesTerminals() }), st.terminalsAIButton)
+}
+
+// terminalsAIButton opens the chats from the bar of the Terminals.
 func (st *terminalsState) terminalsAIButton() {
 	ui.Show(liveBool(func() bool { return !st.shell.currentSettings().AIOff }), func() {
-		button := quietButton(4).Label(tr("AI chat")).Tooltip(aiChatTip()).OnClick(handler(st.shell.toggleAIChat))
+		button := quietButton(5).Label(tr("AI chat")).Tooltip(aiChatTip()).OnClick(handler(st.shell.toggleAIChat))
 		button.Children(func() {
-			aiChatSpark(14, func(t *ui.Theme) s.Color { return t.Text }, func() *shell { return st.shell })
+			aiChatSpark(15, func(t *ui.Theme) s.Color { return t.Text }, func() *shell { return st.shell })
 		})
 	})
 }
@@ -1339,10 +1344,9 @@ func (sh *shell) aiAboutField(chat *aiChat) {
 			chat.Repo, chat.chosen = places[at].path, true
 		}
 	})
-	// The name is above, so that the field is in the middle like the rest.
-	ui.Column().Style(s.Align(s.Center), s.Gap(4), s.Padding(4, 0, 0)).Children(func() {
-		agentMuted(tr("About"))
-		recordedInput(selectField(chosen, names)).Label(tr("What the chat is about")).Style(s.Width(220))
+	ui.Row().Style(s.Align(s.Center), s.Justify(s.Center), s.Gap(8), s.MaxWidth(s.Percent(100)), s.Padding(4, 0, 0)).Children(func() {
+		agentMuted(tr("About repo")).Style(s.SingleLine(true), s.NoShrink(true))
+		recordedInput(selectField(chosen, names)).Label(tr("What the chat is about")).Style(s.Width(200), s.MinWidth(0))
 	})
 }
 

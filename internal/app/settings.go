@@ -395,9 +395,10 @@ type appSettings struct {
 	TerminalHistory bool `json:"terminalHistory,omitempty"`
 	// AgentPrograms are more programs to take for coding agents, with commas.
 	AgentPrograms string `json:"agentPrograms,omitempty"`
-	// AIOff leaves the AI chat and MCP out of the app (setAIOff). What is set
-	// for them stays as it is.
-	AIOff bool `json:"aiOff,omitempty"`
+	// AIOff leaves the AI chat out of the app (setAIOff), and MCPOff leaves MCP
+	// out (setMCPOff). What is set for them stays as it is.
+	AIOff  bool `json:"aiOff,omitempty"`
+	MCPOff bool `json:"mcpOff,omitempty"`
 	// AgentControl lets coding agents open pages here over MCP, and AgentLogs
 	// lets them read the command log too.
 	AgentControl bool `json:"agentControl,omitempty"`

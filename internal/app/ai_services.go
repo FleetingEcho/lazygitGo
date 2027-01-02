@@ -252,11 +252,10 @@ type aiDraft struct {
 }
 
 func (a *app) openAIService(id string) {
-	draft := &aiDraft{format: aichat.Anthropic}
+	// A new one is of no known service, and most others speak as OpenAI does.
+	draft := &aiDraft{format: aichat.OpenAI}
 	at := slices.IndexFunc(a.settings.AIServices, func(service aiService) bool { return service.ID == id })
-	if at < 0 {
-		draft.usePreset(aiPresets[0])
-	} else {
+	if at >= 0 {
 		service := a.settings.AIServices[at]
 		draft.saved, draft.name, draft.address, draft.format = service, service.Name, service.Address, service.Format
 		for _, model := range service.Models {

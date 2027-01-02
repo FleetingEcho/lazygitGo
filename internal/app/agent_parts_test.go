@@ -199,7 +199,7 @@ func TestAgentsHaveTheToolsThatAreTicked(t *testing.T) {
 
 	a.tickAgentPart(agentGroupShow, true)
 	wire.changed()
-	a.setAIOff(true)
+	a.setMCPOff(true)
 	wire.changed()
 	if names := wire.tools(); len(names) != 0 {
 		t.Errorf("turned off there are %v", names)

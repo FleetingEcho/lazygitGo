@@ -24,8 +24,9 @@ type featureNews struct {
 	try func(a *app)
 	// inRepository is set for what can only be tried in an open repository.
 	inRepository bool
-	// ai is set for what is gone while the AI chat and MCP are turned off.
-	ai bool
+	// ai is set for what is gone while the AI chat is turned off, and mcp for what
+	// is gone without MCP.
+	ai, mcp bool
 }
 
 // recentNews is how many of the newest features the dialog calls new. Those
@@ -41,13 +42,13 @@ func whatsNew() []featureNews {
 			icon: sparkIcon, try: func(a *app) { a.tryNewYear() }},
 		{id: "ai-chat-files", ai: true, title: "Open the files that the AI names", text: "Click a file and line in an answer of the AI chat, such as main.go:12, and the Editor goes there. Answers also come in smoothly now, however long they are, and what you select stays selected while the AI writes.",
 			icon: sparkIcon, try: func(a *app) { a.closeWhatsNew(); a.openAIChat() }},
-		{id: "agent-tool-parts", ai: true, title: "Choose what your coding agents can use", text: "Open MCP at the bottom of Home, then Tools, and tick the parts to open. What is not ticked, an agent neither sees nor can call. Fewer tools also leave its model more room.",
+		{id: "agent-tool-parts", mcp: true, title: "Choose what your coding agents can use", text: "Open MCP at the bottom of Home, then Tools, and tick the parts to open. What is not ticked, an agent neither sees nor can call. Fewer tools also leave its model more room.",
 			icon: plugIcon, try: func(a *app) { a.openAgentDialog(); a.agentDialog.page = agentPageTools }},
-		{id: "agents-folder-panel", ai: true, title: "Your agents can show things beside the terminal", text: "Tell Claude Code, Codex or another agent connected over MCP to open a file, a change or a pull request, and it opens in the folder panel. Your terminal stays as it is. Agents can also list your terminals and take you to one, but type nothing there.",
+		{id: "agents-folder-panel", mcp: true, title: "Your agents can show things beside the terminal", text: "Tell Claude Code, Codex or another agent connected over MCP to open a file, a change or a pull request, and it opens in the folder panel. Your terminal stays as it is. Agents can also list your terminals and take you to one, but type nothing there.",
 			icon: plugIcon, try: func(a *app) { a.tryTerminals() }},
 		{id: "ai-chat-language-servers", ai: true, title: "Let the AI chat set up your language servers", text: "Ask the AI chat which language servers a project needs, or to install, turn on, turn off or remove one. It gives you a button, and nothing happens until you press it.",
 			icon: languageServerOnlineIcon, try: func(a *app) { a.closeWhatsNew(); a.openAIChat() }},
-		{id: "ai-chat-terminals", ai: true, title: "Ask the AI beside your terminals", text: "The sparkle above the workspaces opens the AI chat there. Ask it for any repository or page, and the folder panel shows it. Ask who needs you, and it lists your agents and goes to one. Ask what an agent changed, and it reads the changes with you. It types nothing into a terminal, and is not told what they show.",
+		{id: "ai-chat-terminals", ai: true, title: "Ask the AI beside your terminals", text: "The sparkle above the terminals opens the AI chat there. Ask it for any repository or page, and the folder panel shows it. Ask who needs you, and it lists your agents and goes to one. Ask what an agent changed, and it reads the changes with you. It types nothing into a terminal, and is not told what they show.",
 			icon: sparkIcon, try: func(a *app) { a.tryTerminals() }},
 		{id: "panel-more-tabs", title: "Fewer icons on the folder panel", text: "The last five tabs beside the terminals are now behind a More button. Open it to drag them into another order or out to the bar, and drop a tab on it to put that one away.",
 			icon: moreIcon, try: func(a *app) { a.tryTerminals() }},
@@ -55,7 +56,7 @@ func whatsNew() []featureNews {
 			icon: sparkIcon, try: func(a *app) { a.closeWhatsNew(); a.openAIChat() }},
 		{id: "agent-work", title: "See what an agent did, and roll it back", text: "Right-click an agent in the Agents list for the files, commits and Git commands of its work. Roll back one change, a file or everything. The Safety Journal can bring it back.",
 			icon: historyIcon, inRepository: true, try: func(a *app) { a.closeWhatsNew(); a.openAgentWork("") }},
-		{id: "connect-agents", ai: true, title: "Connect your coding agents in one step", text: "MCP at the bottom of Home adds lazygitGo to Claude Code, Codex, OpenCode, Pi and others. Look up what each tool does, install the skill, and see what your agents did lately. It is off until you start it.",
+		{id: "connect-agents", mcp: true, title: "Connect your coding agents in one step", text: "MCP at the bottom of Home adds lazygitGo to Claude Code, Codex, OpenCode, Pi and others. Look up what each tool does, install the skill, and see what your agents did lately. It is off until you start it.",
 			icon: plugIcon, try: func(a *app) { a.openAgentDialog() }},
 		{id: "local-files-safer", title: "Your local files are safer", text: "A pull, a merge or another Git action now stops before it would replace a file that Git ignores, such as your local settings, and tells you its name. Files you delete in the Editor go to your system's trash.",
 			icon: folderIcon},
@@ -220,10 +221,9 @@ func unseenNews(news []featureNews, seen []string) []featureNews {
 // news is what's new without what the user has turned off.
 func (a *app) news() []featureNews {
 	news := whatsNew()
-	if a.settings.AIOff {
-		news = slices.DeleteFunc(news, func(feature featureNews) bool { return feature.ai })
-	}
-	return news
+	return slices.DeleteFunc(news, func(feature featureNews) bool {
+		return feature.ai && a.settings.AIOff || feature.mcp && a.settings.MCPOff
+	})
 }
 
 // whatsNewUnseen reports whether Home has news for this user.

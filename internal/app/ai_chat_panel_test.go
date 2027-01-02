@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/egoist/mygo/ui"
 )
 
 // On the Terminals page a chat turns the folder panel to the repositories the user
@@ -147,9 +149,25 @@ func TestAIChatTurnsTheFolderPanel(t *testing.T) {
 	w.until("the new terminal to have the keyboard", func() bool { return s.terminals.target.app.terminalFocused() })
 	s.terminals.foldRail(true)
 	w.until("the strip", func() bool { _, ok := w.tt.Find("Expand the list"); return ok })
-	if _, ok := w.tt.Find("AI chat"); !ok {
-		t.Error("the strip has no button for the chats")
+	// One button for the chats: left of the commands, and in the strip while the
+	// terminals are away.
+	places := func() (found []ui.Rect) {
+		for _, one := range w.tt.AccessAll() {
+			if one.Role == ui.RoleButton && one.Name == "AI chat" {
+				found = append(found, one.Bounds)
+			}
+		}
+		return found
 	}
+	chats := places()
+	if commands, ok := w.tt.Find("Terminal commands"); !ok || len(chats) != 1 || chats[0].X >= commands.X || commands.X-chats[0].X > 2*chats[0].W {
+		t.Errorf("the buttons for the chats are at %v, the commands at %v", chats, commands)
+	}
+	w.screenshot("terminals-bar")
+	s.terminals.card.setOpen(true)
+	w.until("the card", func() bool { return s.terminals.card.app != nil })
+	s.terminals.card.setFolded(true)
+	w.until("the button in the strip", func() bool { chats := places(); return len(chats) == 1 && chats[0].X < 60 })
 }
 
 // A repository that the app has never seen opens in the panel when the user names

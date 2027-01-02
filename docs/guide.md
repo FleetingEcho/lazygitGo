@@ -315,12 +315,13 @@ one for the rest.
 **AI chat** at the bottom of Home, of a repository and of the Workbench,
 `Cmd/Ctrl+Shift+I`, or **Open the AI chat** in the Command Palette opens a chat that
 floats over every tab. Changing or closing a tab leaves it as it is. The Terminals page
-has a sparkle above its list of workspaces, and the Timeline one at the top right of the
+has a sparkle in the bar above its terminals, and the Timeline one at the top right of the
 window.
 
 It uses a model of your own. Add one first in **Settings → AI**: a service with your
 API key, such as Anthropic, OpenAI or a server that is compatible with one of them, or a
-model on this computer, such as with Ollama. **Test** there tells whether the model can
+model on this computer, such as with Ollama. Choose a known one under **Service**, or stay
+with **Custom** and enter its **Base URL**. **Test** there tells whether the model can
 call tools. Without them it can chat, but not look into your repositories. A server on
 this computer may itself pass on what it gets, as a proxy does: that depends on its setup.
 
@@ -328,7 +329,7 @@ this computer may itself pass on what it gets, as a proxy does: that depends on 
   the field, for you to change or send. The light bulb at the top of a chat lists
   everything by topic, also later in a chat. A gray question cannot be answered yet: click it
   for the switch in Settings, a model that can use tools, or a General chat.
-- **About** in a new chat chooses one open repository, or **General** for all of them.
+- **About repo** in a new chat chooses one open repository, or **General** for all of them.
   The one in the panel beside the terminals is there as well, without a tab of its own.
   It stays so for the whole chat. For its answers, the repository has to be open.
 - The model reads by itself: the status, changes, commits, branches, files, a search
@@ -407,11 +408,13 @@ What to know:
 
 ### Turn off the AI chat and MCP
 
-To have neither in the app, turn off **Use the AI chat and MCP** at the top of
-**Settings → AI**. Their buttons, commands and the shortcut are gone from every page,
-answers that are being written stop, and every call of a coding agent over MCP is
-refused. Your chats, services and connected agents are kept for when you turn it on
-again. Coding agents that run in your terminals work as before.
+Each has a switch of its own at the top of **Settings → AI**. What you set up is kept for
+when you turn it on again.
+
+- Without **Use the AI chat**, its buttons, commands and shortcut are gone from every page,
+  and answers that are being written stop.
+- Without **Use MCP**, its buttons and commands are gone, and every call of a coding agent
+  over MCP is refused. Coding agents that run in your terminals work as before.
 
 ### Let a coding agent use the app
 

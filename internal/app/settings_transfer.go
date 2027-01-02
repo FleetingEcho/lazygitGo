@@ -133,7 +133,7 @@ var settingRules = func() map[string]settingRule {
 		"HostingSource", "CommitsAsHistory", "CommitInfoCollapsed", "RecentCommands", "ShellHistory", "CommandUses", "NewsSeen", "NewYearSeen",
 		"GitLFSNoticeHidden", "WSLNoticeHidden", "GitSetupHidden",
 		// What coding agents may do is allowed here, not by a file.
-		"AIOff", "AgentControl", "AgentLogs", "AgentSelection", "AgentWorkbench", "AgentTools", "AgentHosts",
+		"AIOff", "MCPOff", "AgentControl", "AgentLogs", "AgentSelection", "AgentWorkbench", "AgentTools", "AgentHosts",
 		// Where code is sent is chosen here too, and the keys do not travel.
 		"AIServices", "AIModel",
 		// Marks of a settings file that was brought up to date.

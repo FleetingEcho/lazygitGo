@@ -3,6 +3,7 @@ package app
 import (
 	"encoding/json"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -13,8 +14,8 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// With the AI chat and MCP turned off nothing of either is on any page, none
-// runs, and both come back as they were.
+// The AI chat and MCP have a switch each. Turned off, nothing of either is on any
+// page, none runs, and both come back as they were.
 func TestTheAIChatAndMCPCanBeTurnedOff(t *testing.T) {
 	end := make(chan struct{})
 	defer close(end)
@@ -62,12 +63,25 @@ func TestTheAIChatAndMCPCanBeTurnedOff(t *testing.T) {
 	w.click(aiSwitchLabel)
 	w.until("the rest of the page to go", func() bool { return !w.tt.HasText("AI services") })
 	w.screenshot("ai-off")
-	if !a.settings.AIOff || !a.settings.AgentControl || len(a.settings.AIServices) != 1 {
-		t.Errorf("off %v, MCP as chosen %v, services %d", a.settings.AIOff, a.settings.AgentControl, len(a.settings.AIServices))
+	if !a.settings.AIOff || a.settings.MCPOff || !a.settings.AgentControl || len(a.settings.AIServices) != 1 {
+		t.Errorf("off %v and %v, MCP as chosen %v, services %d", a.settings.AIOff, a.settings.MCPOff, a.settings.AgentControl, len(a.settings.AIServices))
 	}
 	if chat.busy() || s.ai.view.open {
 		t.Errorf("the chat answers %v, is open %v", chat.busy(), s.ai.view.open)
 	}
+	// MCP goes on without the chat.
+	if found := commands(); !slices.Equal(found, []string{"help/mcp"}) {
+		t.Errorf("without the chat there are %v", found)
+	}
+	w.want(w.ask(w.bridge, "list_tasks", `{}`), agentDone, "")
+	s.agents.mu.Lock()
+	if !slices.ContainsFunc(slices.Collect(maps.Values(s.agents.tasks)), func(task *agentTask) bool { return !task.ended }) {
+		t.Error("the question of the agent ended with the chat")
+	}
+	s.agents.mu.Unlock()
+
+	w.click(mcpSwitchLabel)
+	w.until("both to be off", func() bool { return a.settings.AIOff && a.settings.MCPOff })
 	if answer := w.ask(w.bridge, "list_tasks", `{}`); answer.Error == nil || answer.Error.Code != "disabled" || !strings.Contains(answer.Error.Message, "Settings > AI") {
 		t.Errorf("a call gets %+v", answer)
 	}
@@ -93,7 +107,7 @@ func TestTheAIChatAndMCPCanBeTurnedOff(t *testing.T) {
 		}
 	}
 	home := s.activeApp()
-	if !home.settings.AIOff {
+	if !home.settings.AIOff || !home.settings.MCPOff {
 		t.Fatal("another page does not know of it")
 	}
 	s.toggleAIChat()
@@ -107,11 +121,24 @@ func TestTheAIChatAndMCPCanBeTurnedOff(t *testing.T) {
 			t.Errorf("what's new tells of %s", feature.id)
 		}
 	}
-	if kept := loadAppSettings(home.pathUserData); !kept.AIOff {
+	if kept := loadAppSettings(home.pathUserData); !kept.AIOff || !kept.MCPOff {
 		t.Error("it is not saved")
 	}
 
+	// The chat comes back alone.
 	home.setAIOff(false)
+	if found := buttons(); !slices.Contains(found, "AI chat") || slices.Contains(found, "MCP") || slices.Contains(commands(), "help/mcp") {
+		t.Errorf("with the chat alone: %v, %v", found, commands())
+	}
+	if answer := w.ask(w.bridge, "list_tasks", `{}`); answer.Error == nil {
+		t.Error("an agent may call with the chat alone")
+	}
+	home.openSettingsSection(settingsPageTerminal)
+	w.until("what the chat goes by", func() bool {
+		return w.sees("Let them read the command log") && w.tt.HasText("MCP is turned off in Settings > AI.") && !w.sees("Let coding agents use lazygitGo")
+	})
+	home.closeSettings()
+	home.setMCPOff(false)
 	if found := buttons(); !slices.Contains(found, "AI chat") || !slices.Contains(found, "MCP") || len(commands()) != 3 {
 		t.Errorf("back again: %v, %v", found, commands())
 	}
@@ -139,7 +166,7 @@ func TestTheStatusBarDoesNotOfferAnAIChatThatIsOff(t *testing.T) {
 func TestAgentsDoNotStartAnAppWithMCPOff(t *testing.T) {
 	for _, one := range []struct{ control, off, want bool }{{true, false, true}, {true, true, false}, {false, false, false}} {
 		bridge := newAgentBridge(t.TempDir())
-		text, _ := json.Marshal(appSettings{AgentControl: one.control, AIOff: one.off})
+		text, _ := json.Marshal(appSettings{AgentControl: one.control, AIOff: !one.off, MCPOff: one.off})
 		if err := os.WriteFile(filepath.Join(bridge.data, settingsFile), text, 0o600); err != nil {
 			t.Fatal(err)
 		}

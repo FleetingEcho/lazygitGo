@@ -139,7 +139,7 @@ func (a *app) terminalsStrip(st *terminalsState) {
 		islandCard(ui.Column().Style(s.Grow(1), s.MinHeight(0), s.Align(s.Center), s.Padding(10, 0), s.Gap(6))).Children(func() {
 			flatIconButton("Expand the list", "Expand the list", paneCollapsedIcon, 15, 4, nil, func() { st.foldRail(false) })
 			flatIconButton("New workspace", "New workspace in the folder on show", plusIcon, 14, 4, nil, st.shell.newTerminalSpace)
-			st.terminalsAIButton()
+			st.terminalsListAIButton()
 			ui.ScrollView().Label(tr("Workspaces")).Style(s.Grow(1), s.Basis(0), s.MinHeight(0), s.Width(s.Fill)).Children(func() {
 				ui.Column().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(4)).Children(func() {
 					ui.For(live(st.entryKeys), func(key string) string { return key }, func(key string) { a.terminalsTile(st, key) })

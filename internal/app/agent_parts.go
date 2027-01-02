@@ -163,7 +163,7 @@ func agentToolsRoom(actions []agentAction) int {
 // agentToolsKept is what the settings file says of the tools. The server of an
 // agent is a program of its own, and reads it there.
 type agentToolsKept struct {
-	AIOff          bool     `json:"aiOff"`
+	MCPOff         bool     `json:"mcpOff"`
 	AgentTools     []string `json:"agentTools"`
 	AgentLogs      bool     `json:"agentLogs"`
 	AgentSelection bool     `json:"agentSelection"`
@@ -173,7 +173,7 @@ type agentToolsKept struct {
 // offers says whether an agent has a tool. usual are the parts of one that the user
 // has not chosen for.
 func (kept agentToolsKept) offers(action agentAction, usual []string) bool {
-	if kept.AIOff {
+	if kept.MCPOff {
 		return false
 	}
 	open := agentPartOpen(kept.AgentTools, action)

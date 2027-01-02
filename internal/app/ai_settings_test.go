@@ -143,6 +143,11 @@ func TestAIServiceIsAddedTestedAndDeleted(t *testing.T) {
 	w.screenshot("ai-empty")
 	w.click("Add service")
 	d := a.settingsUI.ai
+	// It begins without a known service, and with nothing wrong.
+	if d.preset() >= 0 || d.address != "" || d.name != "" || !w.tt.HasText("Custom") || !w.tt.HasText("Base URL") || w.tt.HasText(a.aiError(aichat.NoScheme)) {
+		t.Errorf("a new service begins as %+v", d)
+	}
+	w.screenshot("ai-form-new")
 	d.name, d.format, d.address, d.key = "Mine", aichat.OpenAI, server.URL, aiTestKey
 	w.frame()
 	w.click("Get the list of models")

@@ -40,8 +40,9 @@ func (a *app) aiServiceModal() {
 
 func (a *app) aiSettingsList() {
 	settingsSection(func() {
-		settingsGroup(plugIcon, "AI chat and MCP", "Turn them off to hide both everywhere. Your chats, services and connected agents are kept.")
+		settingsGroup(plugIcon, "AI chat and MCP", "Turn off what you do not use, and it is hidden everywhere. What you set up is kept.")
 		settingsSwitch(aiSwitchLabel, aiSwitchHint, bindFunc(func() bool { return !a.settings.AIOff }, func(on bool) { a.setAIOff(!on) }))
+		settingsSwitch(mcpSwitchLabel, mcpSwitchHint, bindFunc(func() bool { return !a.settings.MCPOff }, func(on bool) { a.setMCPOff(!on) }))
 	})
 	ui.Show(liveBool(func() bool { return !a.settings.AIOff }), func() {
 		ui.Column().Style(s.Width(s.Fill), s.Gap(24)).Children(a.aiServiceSettings)
@@ -49,8 +50,11 @@ func (a *app) aiSettingsList() {
 }
 
 const (
-	aiSwitchLabel = "Use the AI chat and MCP"
-	aiSwitchHint  = "When off, their buttons, commands and shortcut are gone, answers being written stop, and every call of a coding agent over MCP is refused. Agents in your terminals work as before."
+	aiSwitchLabel = "Use the AI chat"
+	aiSwitchHint  = "When off, its buttons, commands and shortcut are gone, and answers being written stop. Your chats and services are kept."
+
+	mcpSwitchLabel = "Use MCP"
+	mcpSwitchHint  = "When off, its buttons and commands are gone, and every call of a coding agent over MCP is refused. Connected agents are kept, and those in your terminals work as before."
 )
 
 func (a *app) aiServiceSettings() {
@@ -192,21 +196,24 @@ func (a *app) aiServiceForm(d *aiDraft) {
 				}
 			})
 		})
-		settingRowInfo("Server address", "", func() {
+		settingRowInfo("Base URL", "", func() {
 			address := bindFunc(func() string { return d.address }, func(text string) { d.address = text; d.touched() })
-			recordedField(textInput(address).Placeholder("https://llm.example.com").Element).Label(tr("Server address")).Style(s.Grow(1))
+			recordedField(textInput(address).Placeholder("https://llm.example.com").Element).Label(tr("Base URL")).Style(s.Grow(1))
 		})
-		ui.Column().Style(s.Padding(0, 0, 0, 170), s.Gap(4)).Children(func() {
-			settingsNoteLive(func() string {
-				address, err := aichat.Client{Format: d.format, Base: d.address}.ChatURL()
-				if err != nil {
-					return a.aiError(err)
-				}
-				return trf("Requests go to %s", address)
-			})
-			ui.Show(liveBool(func() bool { return aichat.Exposed(d.address) }), func() {
-				aiRemark(warningIcon, s.Palette.Warning, func() string {
-					return tr("The connection is not encrypted. Others on the way can read your key and code.")
+		// Nothing is wrong before anything is written.
+		ui.Show(liveBool(func() bool { return strings.TrimSpace(d.address) != "" }), func() {
+			ui.Column().Style(s.Padding(0, 0, 0, 170), s.Gap(4)).Children(func() {
+				settingsNoteLive(func() string {
+					address, err := aichat.Client{Format: d.format, Base: d.address}.ChatURL()
+					if err != nil {
+						return a.aiError(err)
+					}
+					return trf("Requests go to %s", address)
+				})
+				ui.Show(liveBool(func() bool { return aichat.Exposed(d.address) }), func() {
+					aiRemark(warningIcon, s.Palette.Warning, func() string {
+						return tr("The connection is not encrypted. Others on the way can read your key and code.")
+					})
 				})
 			})
 		})
