@@ -352,6 +352,9 @@ this computer may itself pass on what it gets, as a proxy does: that depends on 
   the same folder as one the app knows. It is then among the recent ones on Home.
 - Ask it to open a page, a file or a commit, and it opens at once, in the panel where the
   page fits in there and otherwise in a tab. What it suggests by itself is a button.
+- Click a file and line in an answer, such as `main.go:12`, and the Editor opens it there,
+  or the panel does on the Terminals page. A name without its folder is enough if only one
+  file has it. Other links ask first and show where they lead, and pictures are links too.
 - It knows the coding agents in the app's terminals. "Who is waiting for me?" lists them
   with their task, state, repository and branch, and "take me to it" shows the terminal.
   "What did it change, and is it right?" has it read the files, commits and Git commands

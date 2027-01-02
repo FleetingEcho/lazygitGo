@@ -39,6 +39,8 @@ func whatsNew() []featureNews {
 	return []featureNews{
 		{id: newYearNews, title: "Happy New Year!", text: "Ten seconds of fireworks to welcome 2027. If you missed them, or would like to see them again, they are here.",
 			icon: sparkIcon, try: func(a *app) { a.tryNewYear() }},
+		{id: "ai-chat-files", ai: true, title: "Open the files that the AI names", text: "Click a file and line in an answer of the AI chat, such as main.go:12, and the Editor goes there. Answers also come in smoothly now, however long they are, and what you select stays selected while the AI writes.",
+			icon: sparkIcon, try: func(a *app) { a.closeWhatsNew(); a.openAIChat() }},
 		{id: "agent-tool-parts", ai: true, title: "Choose what your coding agents can use", text: "Open MCP at the bottom of Home, then Tools, and tick the parts to open. What is not ticked, an agent neither sees nor can call. Fewer tools also leave its model more room.",
 			icon: plugIcon, try: func(a *app) { a.openAgentDialog(); a.agentDialog.page = agentPageTools }},
 		{id: "agents-folder-panel", ai: true, title: "Your agents can show things beside the terminal", text: "Tell Claude Code, Codex or another agent connected over MCP to open a file, a change or a pull request, and it opens in the folder panel. Your terminal stays as it is. Agents can also list your terminals and take you to one, but type nothing there.",

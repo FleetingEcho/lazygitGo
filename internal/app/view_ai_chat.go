@@ -7,6 +7,7 @@ import (
 	"math"
 	"slices"
 	"strings"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -28,10 +29,8 @@ const (
 	// aiChatHeadH is the height of what is above the list and above the chat.
 	aiChatHeadH float32 = 54
 	aiChatEdge  float32 = 8
-	// aiRowsShown is how much of a long chat is drawn before it is asked for,
-	// and aiPlainFrom from where on a text that is still being written is shown
-	// without its formatting.
-	aiRowsShown, aiPlainFrom = 60, 12000
+	// aiRowsShown is how much of a long chat is drawn before it is asked for.
+	aiRowsShown = 60
 )
 
 type aiChatView struct {
@@ -989,6 +988,11 @@ func (c *aiChat) rows(open map[int]bool) []aiRow {
 		}
 	}
 	fold()
+	if strings.TrimSpace(c.partial) != "" {
+		// The row of the answer on its way is that of the entry it becomes, so that
+		// it stays as it is, selection and all, when it ends.
+		rows = append(rows, aiRow{kind: aiRowText, entry: len(c.Entries)})
+	}
 	return rows
 }
 
@@ -998,18 +1002,40 @@ func (sh *shell) aiConversation(chat *aiChat) {
 	if len(chat.Entries) > 0 {
 		scroll.ScrollTo(0, math.MaxFloat32)
 	}
-	type mark struct{ entries, written, state, results int }
-	ui.Watch(live(func() mark { return mark{len(chat.Entries), len(chat.partial), chat.state, len(chat.results)} }), func(now, before mark) {
+	following := true
+	type mark struct {
+		entries, written, state, results int
+		y, end                           float32
+	}
+	ui.Watch(live(func() mark {
+		return mark{len(chat.Entries), len(chat.partial), chat.state, len(chat.results), scroll.Y(), scroll.MaxY()}
+	}), func(now, before mark) {
 		// It follows the answer unless the user scrolled up to read; their own
 		// question is always shown.
 		if now.entries == 0 {
 			return // a new chat is read from its top
 		}
-		if scroll.Y() >= scroll.MaxY()-60 || now.entries > before.entries && !chat.Entries[now.entries-1].Assistant && chat.Entries[now.entries-1].Text != "" {
+		switch {
+		case now.entries > before.entries && !chat.Entries[now.entries-1].Assistant && chat.Entries[now.entries-1].Text != "":
+			following = true
+		case scroll.WheelingUp() || now.y < before.y && now.end >= before.end:
+			following = false // at the first step up, or it would be pulled back
+		case now.y > before.y && now.y >= now.end-aiNearEnd:
+			following = true
+		}
+		// The words of an answer show a little after they came.
+		grown := before
+		if grown.y, grown.end = now.y, now.end; grown == now && !chat.busy() && time.Since(chat.Changed) > aiFollow {
+			return
+		}
+		if following && now.y < now.end {
 			scroll.ScrollTo(0, math.MaxFloat32)
 		}
 	})
-	ui.ScrollView().TrackScroll(scroll).Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill)).Children(func() {
+	ui.ScrollView().TrackScroll(scroll).OnScroll(func(event ui.ScrollEvent) bool {
+		following = following && event.DY >= 0
+		return false
+	}).Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill)).Children(func() {
 		ui.Column().Style(s.Width(s.Fill), s.Padding(14, 16), s.Gap(11), s.NoShrink(true)).Children(func() {
 			ui.Show(liveBool(func() bool { return len(chat.Entries) == 0 }), func() { sh.aiBeginning(chat) })
 			rows := func() []aiRow { trackUI(); return chat.rows(v.steps) }
@@ -1034,15 +1060,6 @@ func (sh *shell) aiConversation(chat *aiChat) {
 				}
 				return [3]int{row.entry, kind, row.call}
 			}, func(row aiRow) { sh.aiRowView(chat, row) })
-			ui.DynamicOn(live(func() string { return chat.partial }), func(text string) {
-				switch {
-				case text == "":
-				case len(text) > aiPlainFrom:
-					ui.Text(text).Style(s.Width(s.Fill), s.LineHeight(1.5))
-				default:
-					sh.aiMarkdown(text)
-				}
-			})
 			ui.Show(liveBool(func() bool { return chat.state == aiQueued || chat.state == aiAnswering && chat.thinks }), func() {
 				ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
 					ui.Spinner().Style(s.Width(13), s.Height(13)).Label(tr("Working"))
@@ -1087,25 +1104,30 @@ func (sh *shell) openAISettings() {
 	}
 }
 
-// aiMarkdown shows what the model wrote. Its pictures are links, which open once
-// the user has seen where they lead: it may have written what a file told it to.
-func (sh *shell) aiMarkdown(text string) {
-	a := sh.activeApp()
-	if a == nil {
-		return
-	}
-	a.readMarkdownSized(commitTextMarkdown(text), issueRules{}, hostedReading{onLink: func(link string) bool {
-		now := sh.activeApp()
-		if link = strings.TrimSpace(link); now == nil || now.openExternalURL == nil || !ui.SafeToOpen(link) {
-			return true
-		}
-		now.askConfirm(confirmRequest{title: "Open this link?", message: link, detail: tr("The model wrote it."), confirmLabel: "Open", run: func() { now.openExternalURL(link) }})
-		redraw()
-		return true
-	}}, ui.Untrack(ui.Current().Theme).FontSize, 1.5)
+func (sh *shell) aiAnswerView(chat *aiChat, at int) {
+	ui.Column().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
+		text := sh.aiText(chat, at)
+		text.Style(s.Width(s.Fill))
+		ui.Show(liveBool(func() bool { return at < len(chat.Entries) && chat.Entries[at].Stopped }), func() {
+			agentMuted(tr("Stopped here"))
+		})
+		ui.Show(liveBool(func() bool {
+			return at < len(chat.Entries) && len(chat.Entries[at].Calls) == 0 && text.Revealed().Get()
+		}), func() {
+			bareIconButton("Copy the answer", "Copy the answer", copyIcon, func() {
+				if a := sh.activeApp(); a != nil && at < len(chat.Entries) {
+					a.notifyCopied(currentServices(), "text", chat.Entries[at].Text)
+				}
+			}).Style(s.AlignSelf(s.Start))
+		})
+	})
 }
 
 func (sh *shell) aiRowView(chat *aiChat, row aiRow) {
+	if row.kind == aiRowText {
+		sh.aiAnswerView(chat, row.entry)
+		return
+	}
 	if row.entry >= len(chat.Entries) {
 		return
 	}
@@ -1116,20 +1138,6 @@ func (sh *shell) aiRowView(chat *aiChat, row aiRow) {
 			ui.Text(entry.Text).Selectable().Style(s.Padding(8, 12), cockpitRadius(4), s.Background(s.Palette.Accent.Alpha(0.18)), s.MaxWidth(s.Percent(86)))
 			if entry.SeenName != "" {
 				agentMuted(trf("Looking at: %s", entry.SeenName)).Style(s.SingleLine(true), s.MaxWidth(s.Percent(86)))
-			}
-		})
-	case aiRowText:
-		ui.Column().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
-			sh.aiMarkdown(entry.Text)
-			if entry.Stopped {
-				agentMuted(tr("Stopped here"))
-			}
-			if len(entry.Calls) == 0 {
-				bareIconButton("Copy the answer", "Copy the answer", copyIcon, func() {
-					if a := sh.activeApp(); a != nil {
-						a.notifyCopied(currentServices(), "text", entry.Text)
-					}
-				}).Style(s.AlignSelf(s.Start))
 			}
 		})
 	case aiRowSteps:
