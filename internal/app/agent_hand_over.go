@@ -73,7 +73,7 @@ func requestSelectionAction(c *agentCall) (any, error) {
 			now := t.app.selectedNow(target.path, args.Kind == "lines")
 			now.Note = ""
 			if args.Kind == "file" {
-				now.First, now.Last = 0, 0
+				now.First, now.Last, now.Picked = 0, 0, nil
 			}
 			picked = &now
 		}

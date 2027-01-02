@@ -673,6 +673,19 @@ func (a *app) withdrawToast(name string) {
 	}
 }
 
+// toastShown says that the notification of that name is on screen or about to be.
+func (a *app) toastShown(name string) bool {
+	if slices.ContainsFunc(a.pendingToasts, func(toast appToast) bool { return toast.id == name }) {
+		return true
+	}
+	for id := range a.activeToasts {
+		if strings.HasSuffix(id, ":"+name) {
+			return true
+		}
+	}
+	return false
+}
+
 func (a *app) dismissToasts(window *ui.Context) {
 	for id := range a.activeToasts {
 		if a.stayingToasts[id] != "" {

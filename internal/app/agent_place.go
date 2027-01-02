@@ -683,18 +683,60 @@ func (s *shell) showForAgent(c *agentCall, t *tab, page agentPage) error {
 
 // noteAgentPage tells the user what an agent opened, and offers the way back.
 func (s *shell) noteAgentPage(c *agentCall, from agentPlace, page agentPage) {
-	step := agentStep{from: from, title: c.named("%s opened: %s", "A coding agent opened: %s", page.title()), words: page.words()}
+	step := agentStep{from: from, title: c.agentOpenedTitle(page), words: page.words(), task: c.task.id}
+	a := s.activeApp()
+	c.retitle = func() { s.retitleAgentPage(c, a, page) }
 	s.agents.keepBack(step, c.who.Session)
 	s.agents.left = s.placeNow()
 	s.offerBack(step)
 	s.invalidate()
 }
 
+// landed brings the notification of a page up to date once it is known where on
+// the page the user is: a line asked for need not be there.
+func (c *agentCall) landed() {
+	_ = c.onMain(func() error {
+		if c.retitle != nil {
+			c.retitle()
+		}
+		return nil
+	})
+}
+
+// retitleAgentPage names a page anew that was told of on a. A notification that the
+// user closed stays away.
+func (s *shell) retitleAgentPage(c *agentCall, a *app, page agentPage) {
+	trail := s.agents.trail
+	for at := len(trail) - 1; at >= 0; at-- {
+		step := &trail[at]
+		if step.task != c.task.id {
+			continue
+		}
+		title := c.agentOpenedTitle(page)
+		if step.title == title {
+			return
+		}
+		step.title = title
+		if at == len(trail)-1 && a != nil && s.activeApp() == a && a.toastShown(agentShownToast) {
+			s.offerBack(*step)
+			s.invalidate()
+		}
+		return
+	}
+}
+
+func (c *agentCall) agentOpenedTitle(page agentPage) string {
+	return c.named("%s opened: %s", "A coding agent opened: %s", page.title())
+}
+
+// agentShownToast is the notification with the way back.
+const agentShownToast = "agent-shown"
+
 // offerBack tells of a page that an agent opened and is on screen.
 func (s *shell) offerBack(step agentStep) {
 	if a := s.activeApp(); a != nil {
 		a.notifyToast(appToast{
-			id: "agent-shown", kind: "info", title: step.title, description: step.words,
+			id: agentShownToast, kind: "info", title: step.title, description: step.words,
 			action: "Back", onAction: func() { s.request(s.leaveAgentPage) }, timeout: 20 * time.Second, keepTimeout: true,
 		})
 	}
@@ -806,6 +848,7 @@ func (p agentPlace) same(other agentPlace) bool {
 type agentStep struct {
 	from         agentPlace
 	title, words string
+	task         string // whose page it is
 }
 
 // agentTrailKept is how many steps lead back at most.

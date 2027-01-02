@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
+
+	"github.com/egoist/mygo/ui/editor"
 )
 
 // What an agent can read to find out what is wrong with the app or a repository,
@@ -312,15 +314,20 @@ type selectedNow struct {
 	Commit     string `json:"commit,omitempty"`
 	Subject    string `json:"subject,omitempty"`
 	File       string `json:"file,omitempty"`
-	First      int    `json:"first_line,omitempty"`
-	Last       int    `json:"last_line,omitempty"`
-	Code       string `json:"code,omitempty"`
-	Cut        bool   `json:"code_cut,omitempty"`
-	Base       string `json:"compare_base,omitempty"`
-	Head       string `json:"compare_head,omitempty"`
-	Request    int    `json:"change_request,omitempty"`
-	Issue      int    `json:"issue,omitempty"`
-	Note       string `json:"note,omitempty"`
+	// Side and Other are as in shownPage, for the diff of an uncommitted change.
+	Side  string `json:"side,omitempty"`
+	Other string `json:"also_changed,omitempty"`
+	// Picked are the lines selected in a diff; Code has them with their signs.
+	Picked  []pickedLines `json:"selected_lines,omitempty"`
+	First   int           `json:"first_line,omitempty"`
+	Last    int           `json:"last_line,omitempty"`
+	Code    string        `json:"code,omitempty"`
+	Cut     bool          `json:"code_cut,omitempty"`
+	Base    string        `json:"compare_base,omitempty"`
+	Head    string        `json:"compare_head,omitempty"`
+	Request int           `json:"change_request,omitempty"`
+	Issue   int           `json:"issue,omitempty"`
+	Note    string        `json:"note,omitempty"`
 }
 
 func agentSelectionAction(c *agentCall) (any, error) {
@@ -375,12 +382,31 @@ func (a *app) selectedNow(address string, code bool) selectedNow {
 		}
 	case sectionChanges:
 		if at := a.selectedFile; at >= 0 && at < len(a.changeRows) && a.changeRows[at].isFile() {
-			result.File = a.changeRows[at].file.Path
+			row := a.changeRows[at]
+			result.File = row.file.Path
+			if !row.file.HasMergeConflicts {
+				result.Side, result.Other = agentUnstaged, ""
+				if row.staged {
+					result.Side = agentStaged
+				}
+				if row.file.Staged && row.file.Unstaged {
+					result.Other = agentStaged
+					if row.staged {
+						result.Other = agentUnstaged
+					}
+				}
+			}
+			if _, editing := a.diffEditing(); !editing && a.changesDiffRead(result.File) {
+				result.pick(a.diffState, a.currentLineSelections(), code)
+			}
 		}
 	case sectionHistory, sectionGraph:
 		commitAt(a.visibleCommits(), a.selectedCommit)
 		if at := a.selectedCommitFile; at >= 0 && at < len(a.commitFiles) && a.commitFilesHash == result.Commit {
 			result.File = a.commitFiles[at].Path
+			if a.customPatchLineSelectionAvailable() && a.commitDiffHash == result.Commit && a.commitDiffPath == result.File {
+				result.pick(a.commitDiffState, a.currentLineSelections(), code)
+			}
 		}
 	case sectionCompare:
 		result.Base, result.Head = a.compare.appliedFrom, a.compare.appliedTo
@@ -400,6 +426,64 @@ func (a *app) selectedNow(address string, code bool) selectedNow {
 		result.Code, result.Cut = string(runes[:agentCodeText]), true
 	}
 	return result
+}
+
+// pickedLines are lines selected in a diff, of the file as it was or as it became.
+type pickedLines struct {
+	First int    `json:"first_line"`
+	Last  int    `json:"last_line"`
+	Of    string `json:"of"`
+}
+
+const agentOldFile, agentNewFile = "old", "new"
+
+// pick notes the lines selected in a diff, and with code what they say.
+func (n *selectedNow) pick(state *editor.DiffState, ranges []editor.DiffLineRange, code bool) {
+	if state == nil {
+		return
+	}
+	var hunks []editor.DiffHunk
+	if code && len(ranges) > 0 {
+		hunks = state.Hunks()
+	}
+	var text strings.Builder
+	for _, r := range ranges {
+		old := r.Side == editor.DiffOld
+		buffer, of, sign := state.New, agentNewFile, "+"
+		if old {
+			buffer, of, sign = state.Old, agentOldFile, "-"
+		}
+		last := min(r.End, buffer.LineCount()-1)
+		if r.Start < 0 || last < r.Start {
+			continue
+		}
+		n.Picked = append(n.Picked, pickedLines{fileLineOn(state, old, r.Start) + 1, fileLineOn(state, old, last) + 1, of})
+		for line := r.Start; code && line <= last && text.Len() <= 4*agentCodeText; line++ {
+			mark := " "
+			if slices.ContainsFunc(hunks, func(h editor.DiffHunk) bool {
+				if old {
+					return line >= h.OldStart && line < h.OldEnd
+				}
+				return line >= h.NewStart && line < h.NewEnd
+			}) {
+				mark = sign
+			}
+			text.WriteString(mark + buffer.Line(line) + "\n")
+		}
+	}
+	n.Code = repository.RedactSecrets(text.String())
+}
+
+// pickedWords names them as the page does: 2, 6, −11–12.
+func (n *selectedNow) pickedWords() string {
+	ranges := make([]editor.DiffLineRange, len(n.Picked))
+	for i, lines := range n.Picked {
+		ranges[i] = editor.DiffLineRange{Side: editor.DiffNew, Start: lines.First - 1, End: lines.Last - 1}
+		if lines.Of == agentOldFile {
+			ranges[i].Side = editor.DiffOld
+		}
+	}
+	return selectedLinesSummary(ranges)
 }
 
 type performanceTips struct {

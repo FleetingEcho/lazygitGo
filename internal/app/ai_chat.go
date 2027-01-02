@@ -692,7 +692,7 @@ func aiInstructions(chat *aiChat, model aiModel) string {
 		"Answer in the user's language, briefly and to the point, in Markdown that reads well in a narrow window: short paragraphs and lists, no wide tables.\n\n")
 	if model.Tested == aiChatOnly {
 		text.WriteString("You have no tools in this chat: you cannot look into the user's repositories or files. Say so when a question needs them, and do not guess what they hold.\n" +
-			"<looking_at> in a message is the one thing you get of them: what the user has on screen as they write, with the lines they selected, given by the app. They mean it with words such as \"this\", but it need not matter.\n")
+			"<looking_at> in a message is the one thing you get of them: what the user has on screen as they write, with the lines they selected, given by the app. They mean it with words such as \"this\", but it need not matter. " + aiSeenDiff + "\n")
 	} else {
 		text.WriteString("Look things up with your tools before you say something about the code, and name files as path:line. Never invent a commit, file or number.\n\n" +
 			"You can only read, and open things for the user. You cannot edit files, run commands, commit, push or change settings, other than offering to change language servers; say so when asked, and tell the user how to do it with Git or in the app. " +
@@ -713,11 +713,14 @@ func aiInstructions(chat *aiChat, model aiModel) string {
 		} else {
 			text.WriteString("This chat is about no repository in particular. repo, the full path of an open repository, says which one a tool is for; find_repositories has them, a closed one has to be opened first, and without repo the one on screen is used, which on the Terminals page is the one in its folder panel.\n")
 		}
-		text.WriteString("<looking_at> in a message is what the user has on screen as they write, given by the app. They mean it with words such as \"this\", but it need not matter.\n")
+		text.WriteString("<looking_at> in a message is what the user has on screen as they write, given by the app. They mean it with words such as \"this\", but it need not matter. " + aiSeenDiff + "\n")
 	}
 	text.WriteString("Today is " + time.Now().Format("Monday, 2 January 2006") + ".")
 	return text.String()
 }
+
+// aiSeenDiff explains what is told of a diff on screen.
+const aiSeenDiff = "Of a diff among the changes, side says whether they see what is staged, which the next commit has, or what is unstaged, and also_changed that the file has changes on the other side too. selected_lines are the ones they selected in a diff, of the old or the new file, and code has them with + and - as in a diff."
 
 // aiLookingAt is what the user has on screen, for the model and in a few words
 // for the chat. Without code it is cheap enough for every frame.
@@ -745,6 +748,14 @@ func (s *shell) aiLookingAt(chat *aiChat, code bool) (seen, name string) {
 		if now.First > 0 && now.Last > now.First {
 			name = trf("%s, lines %d–%d", name, now.First, now.Last)
 		}
+		side := ""
+		switch now.Side {
+		case agentStaged:
+			side = tr("Staged")
+		case agentUnstaged:
+			side = tr("Unstaged")
+		}
+		name = agentAbout(name, side, now.pickedWords())
 	case now.Commit != "":
 		name = trf("Commit %s", now.Commit[:min(len(now.Commit), 8)])
 	case now.Request > 0:

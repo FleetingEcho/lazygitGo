@@ -38,6 +38,19 @@ func keepDiffPath(state *editor.DiffState, path string) {
 
 type localNoteKey struct{ id string }
 
+// fileLineOn is fileLineOf for a line of the old file too.
+func fileLineOn(state *editor.DiffState, old bool, line int) int {
+	if !old {
+		return fileLineOf(state, line)
+	}
+	if held, ok := partialOldLines.Load(weak.Make(state)); ok {
+		if lines := held.([]int); line >= 0 && line < len(lines) {
+			return lines[line]
+		}
+	}
+	return line
+}
+
 // fileLineOf is the line of the new file, from 0, that a line of the viewer is.
 func fileLineOf(state *editor.DiffState, line int) int {
 	if held, ok := partialDiffLines.Load(weak.Make(state)); ok {

@@ -17,20 +17,31 @@ import (
 // their lines as the file does.
 var partialDiffLines sync.Map // weak.Pointer[editor.DiffState] to []int
 
+// partialOldLines is the same for the lines of the old file.
+var partialOldLines sync.Map
+
 func notePartialDiffLines(state *editor.DiffState, file editor.FilePatch) {
-	var lines []int
+	var lines, old []int
 	for _, hunk := range file.Hunks {
-		next := max(hunk.NewStart-1, 0)
+		next, before := max(hunk.NewStart-1, 0), max(hunk.OldStart-1, 0)
 		for _, text := range hunk.Lines {
 			if text != "" && (text[0] == ' ' || text[0] == '+') {
 				lines = append(lines, next)
 				next++
 			}
+			if text != "" && (text[0] == ' ' || text[0] == '-') {
+				old = append(old, before)
+				before++
+			}
 		}
 	}
 	key := weak.Make(state)
 	partialDiffLines.Store(key, lines)
-	runtime.AddCleanup(state, func(key weak.Pointer[editor.DiffState]) { partialDiffLines.Delete(key) }, key)
+	partialOldLines.Store(key, old)
+	runtime.AddCleanup(state, func(key weak.Pointer[editor.DiffState]) {
+		partialDiffLines.Delete(key)
+		partialOldLines.Delete(key)
+	}, key)
 }
 
 // diffPlace is where a reader is in a diff, kept while the same file's diff is

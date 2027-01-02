@@ -120,12 +120,12 @@ func showCommitAction(c *agentCall) (any, error) {
 	if args.Line < 0 || args.Line > 0 && args.File == "" {
 		return nil, agentFail("invalid_params", "line counts from 1 and needs a file")
 	}
-	file, found := "", false
+	file, found, line := "", false, args.Line
 	var generation uint64
 	a, root, err := c.show(args.Repo, agentPage{
 		name: "Commit", note: args.Note, section: sectionHistory,
 		about: func(root string) string {
-			return agentAbout(agentRefName(commit), agentFileAt(root, args.File, args.Line, 0))
+			return agentAbout(agentRefName(commit), agentFileAt(root, args.File, line, 0))
 		},
 		check: func(ctx context.Context, session repository.Session, jj bool) error {
 			hash, err := resolveRef(ctx, session, commit)
@@ -142,7 +142,7 @@ func showCommitAction(c *agentCall) (any, error) {
 				a.historyDiffTarget = &historyDiffTarget{hash: commit, path: file, line: args.Line}
 			}
 			a.showCommitInSection(sectionHistory, commit)
-			generation = a.generation
+			generation, line = a.generation, 0
 			return nil
 		},
 	})
@@ -181,6 +181,8 @@ func showCommitAction(c *agentCall) (any, error) {
 		a.historyDiffTarget = &historyDiffTarget{hash: commit, path: file, line: args.Line}
 	})
 	result.wentTo(args.Line, at)
+	line = at
+	c.landed()
 	return result, err
 }
 
@@ -200,7 +202,7 @@ func showChangesAction(c *agentCall) (any, error) {
 		return nil, agentFail("invalid_params", "side must be %s or %s", agentStaged, agentUnstaged)
 	}
 	result := shownPage{Page: "changes"}
-	conflict := false
+	conflict, line := false, args.Line
 	var generation uint64
 	a, root, err := c.show(args.Repo, agentPage{
 		name: "Changes", note: args.Note, section: sectionChanges,
@@ -212,13 +214,13 @@ func showChangesAction(c *agentCall) (any, error) {
 			case agentUnstaged:
 				side = tr("Unstaged")
 			}
-			return agentAbout(agentFileAt(root, cmp.Or(result.File, args.File), args.Line, 0), side)
+			return agentAbout(agentFileAt(root, cmp.Or(result.File, args.File), line, 0), side)
 		},
 		open: func(a *app) (err error) {
 			if result.File, err = agentPath(a.snapshot.Root, args.File); err != nil {
 				return err
 			}
-			generation = a.generation
+			generation, line = a.generation, 0
 			count := len(a.snapshot.Files)
 			result.Entries = &count
 			if result.File == "" && args.Side == "" {
@@ -287,6 +289,8 @@ func showChangesAction(c *agentCall) (any, error) {
 		})
 	}
 	result.wentTo(args.Line, at)
+	line = at
+	c.landed()
 	return result, err
 }
 
@@ -348,16 +352,17 @@ func showFileAction(c *agentCall) (any, error) {
 	if strings.TrimSpace(args.File) == "" || args.Line < 0 {
 		return nil, agentFail("invalid_params", "file is required, and line counts from 1")
 	}
-	result := shownPage{Page: "editor"}
+	result, line := shownPage{Page: "editor"}, args.Line
 	a, root, err := c.show(args.Repo, agentPage{
 		name: "Editor", note: args.Note, section: sectionCode,
-		about: func(root string) string { return agentFileAt(root, args.File, args.Line, 0) },
+		about: func(root string) string { return agentFileAt(root, args.File, line, 0) },
 		open: func(a *app) (err error) {
 			if result.File, err = agentPath(a.snapshot.Root, args.File); err != nil {
 				return err
 			}
 			a.setWorkspaceTab(sectionCode)
 			a.openCodeFile(result.File, args.Line)
+			line = 0
 			return nil
 		},
 	})
@@ -383,8 +388,10 @@ func showFileAction(c *agentCall) (any, error) {
 			at = min(args.Line, document.state.Buffer.LineCount())
 		}
 		result.wentTo(args.Line, at)
+		line = at
 		return true, nil
 	})
+	c.landed()
 	return result, err
 }
 

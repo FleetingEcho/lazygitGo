@@ -368,7 +368,7 @@ func agentActions() []agentAction {
 		},
 		{
 			name: "get_selection", group: agentGroupApp, limit: 3 * time.Minute, reads: true, run: agentSelectionAction,
-			help:  "Read what the user is looking at in the app: page, commit, file and selected code. Use it when they say \"this\".",
+			help:  "Read what the user is looking at in the app: page, commit, file, side and selected code. Use it when they say \"this\".",
 			input: agentInput(nil, map[string]any{}),
 		},
 		{
@@ -635,6 +635,8 @@ type agentCall struct {
 	// shownIn is where the page opened, panel or tab, and from where the user was.
 	shownIn string
 	from    *agentPlace
+	// retitle has the notification of the page say where the page went.
+	retitle func()
 }
 
 // read takes the arguments apart. One it does not know is refused by name, since
