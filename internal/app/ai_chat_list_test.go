@@ -22,7 +22,7 @@ func TestAIChatListIsSearchedResizedAndRemembered(t *testing.T) {
 	})
 	w, _ := newAIChatWindow(t, talk)
 	v := &w.s.ai.view
-	if v.folded || !w.sees("No chats yet") {
+	if v.folded || w.sees("No chats yet") || len(w.s.ai.rows()) != 1 {
 		t.Fatal("the list is not there at first")
 	}
 	retry := w.put("How does it retry?")
@@ -117,6 +117,68 @@ func TestAIChatListIsSearchedResizedAndRemembered(t *testing.T) {
 	again()
 	if v.folded || v.width != 900-226 {
 		t.Errorf("from an older version: %+v", v)
+	}
+}
+
+// A new chat is in the list from the start, above the others, and is not counted.
+// Left alone it goes; with words in its field it stays, and can be deleted.
+func TestAIChatListShowsTheNewChat(t *testing.T) {
+	talk := newAITalk(t, func(w io.Writer, n int, body string) { aiSays(w, "Yes.") })
+	w, _ := newAIChatWindow(t, talk)
+	d := &w.s.ai
+	first := d.current
+	if rows := d.rows(); len(rows) != 1 || rows[0].chat != first || !rows[0].on || rows[0].name != "New chat" || rows[0].when != repoName(w.root) || len(d.kept()) != 0 {
+		t.Fatalf("the list begins with %+v", rows)
+	}
+	w.frame()
+	w.screenshot("list-new")
+	if w.sees("More for New chat") {
+		t.Error("an empty chat has a menu")
+	}
+	first.Repo = ""
+	if rows := d.rows(); rows[0].when != "General" {
+		t.Errorf("for all repositories it is %+v", rows[0])
+	}
+	w.put("Who wrote this?")
+	if rows := d.rows(); len(rows) != 2 || rows[1].chat != first || rows[1].empty {
+		t.Errorf("with a question it is %+v", rows)
+	}
+	w.click("Begin a new chat")
+	w.frame()
+	second := d.current
+	if rows := d.rows(); len(rows) != 3 || rows[0].chat != second || !rows[0].on || len(d.kept()) != 1 {
+		t.Errorf("a second one: %+v", rows)
+	}
+	d.view.query = "wrote"
+	if rows := d.rows(); len(rows) != 2 || rows[1].chat != first {
+		t.Errorf("the search finds %+v", rows)
+	}
+	d.view.query = ""
+	w.click("Who wrote this?")
+	w.frame()
+	if rows := d.rows(); d.current != first || len(rows) != 2 {
+		t.Errorf("an empty one stays when it is left: %+v", rows)
+	}
+	w.click("Begin a new chat")
+	d.current.draft = "And  who\nread it?"
+	w.click("Who wrote this?")
+	w.frame()
+	w.screenshot("list-draft")
+	rows := d.rows()
+	if len(rows) != 3 || rows[0].on || rows[0].when != "And who read it?" || !w.sees("More for New chat") {
+		t.Fatalf("what was written is not in the list: %+v", rows)
+	}
+	w.s.foldAIChats(true)
+	w.frame()
+	w.screenshot("list-draft-folded")
+	w.click(joinWords("New chat", repoName(w.root)))
+	w.frame()
+	if d.current != rows[0].chat || d.current.draft == "" {
+		t.Error("the tile does not go back to it")
+	}
+	w.s.deleteAIChat(d.current)
+	if d.current.draft != "" || len(d.rows()) != 3 {
+		t.Errorf("deleted, the list is %+v", d.rows())
 	}
 }
 

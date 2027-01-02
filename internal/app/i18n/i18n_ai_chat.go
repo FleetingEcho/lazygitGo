@@ -23,6 +23,7 @@ func aiChatTranslations() map[string][6]string {
 		"%s read, %s written":          {"读入 %s，写出 %s", "讀入 %s，寫出 %s", "入力 %s、出力 %s", "입력 %s, 출력 %s", "%s leídos, %s escritos", "%s lus, %s écrits"},
 		"All chats":                    {"所有对话", "所有對話", "すべてのチャット", "모든 채팅", "Todos los chats", "Toutes les discussions"},
 		"Go to the list of chats":      {"打开对话列表", "開啟對話清單", "チャット一覧を開く", "채팅 목록으로 이동", "Ir a la lista de chats", "Aller à la liste des discussions"},
+		"No questions yet":             {"还没有提问", "還沒有提問", "まだ質問はありません", "아직 질문이 없습니다", "Aún sin preguntas", "Aucune question pour l’instant"},
 		"New chat":                     {"新对话", "新對話", "新しいチャット", "새 채팅", "Chat nuevo", "Nouvelle discussion"},
 		"Begin a new chat":             {"开始新对话", "開始新對話", "新しいチャットを始める", "새 채팅 시작", "Empezar un chat nuevo", "Commencer une nouvelle discussion"},
 		"More for this chat":           {"这个对话的更多操作", "這個對話的更多操作", "このチャットのその他の操作", "이 채팅의 추가 작업", "Más para este chat", "Plus d’actions pour cette discussion"},

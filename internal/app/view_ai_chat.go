@@ -648,6 +648,10 @@ func (sh *shell) aiChatMenu(chat *aiChat, button ui.Element) {
 }
 
 func (sh *shell) aiChatItems(m *ui.Menu, chat *aiChat) {
+	if len(chat.Entries) == 0 {
+		toolbarMenuItem(m, "Delete", trashIcon, func() { sh.askDeleteAIChat(chat) })
+		return
+	}
 	toolbarMenuItem(m, "Rename", editIcon, func() {
 		sh.showAIChat(chat)
 		sh.ai.view.renaming, sh.ai.view.name = chat.ID, chat.Name
@@ -696,10 +700,27 @@ type aiListRow struct {
 	name, when string
 	state      int
 	unread, on bool
+	// empty is a chat with no question yet, and drafted one with words in its field.
+	empty, drafted bool
 }
 
-// aiListRows are the chats by repository, that of the last used chat first and
-// the general ones last.
+// emptyRow is the row of a chat that has no question yet. One that the user left
+// shows what they wrote.
+func (d *aiDesk) emptyRow(chat *aiChat) aiListRow {
+	draft := strings.Join(strings.Fields(chat.draft), " ")
+	row := aiListRow{chat: chat, name: tr("New chat"), when: tr("General"), on: d.current == chat, empty: true, drafted: draft != ""}
+	switch {
+	case !row.on && row.drafted:
+		row.when = shorten(draft, 80)
+	case chat.Repo != "":
+		row.when = repoName(chat.Repo)
+	}
+	return row
+}
+
+// rows are the chats by repository, that of the last used chat first and
+// the general ones last. Those without a question are above them all, and are
+// not searched.
 func (d *aiDesk) rows() []aiListRow {
 	var repos []string
 	by := map[string][]*aiChat{}
@@ -716,6 +737,11 @@ func (d *aiDesk) rows() []aiListRow {
 		repos = append(repos, "")
 	}
 	var rows []aiListRow
+	for _, chat := range d.chats {
+		if len(chat.Entries) == 0 && strings.TrimSpace(d.view.query) == "" {
+			rows = append(rows, d.emptyRow(chat))
+		}
+	}
 	for _, repo := range repos {
 		head := tr("General")
 		if repo != "" {
@@ -812,15 +838,24 @@ func (sh *shell) aiChatTile(row aiListRow) {
 		place, color = repoName(chat.Repo), overviewRepoColor(chat.Repo)
 	}
 	dot, state := row.mark()
-	tile := navButtonBase().Label(row.name).Tooltip(joinWords(row.name, place) + "\n" + state).OnClick(handler(func() { sh.showAIChat(chat) }))
+	if row.empty && !row.drafted {
+		state = tr("No questions yet")
+	}
+	label := row.name
+	if row.empty {
+		label = joinWords(row.name, place) // the button above is called the same
+	}
+	tile := navButtonBase().Label(label).Tooltip(joinWords(row.name, place) + "\n" + state).OnClick(handler(func() { sh.showAIChat(chat) }))
 	tile.Style(s.Width(36), s.Height(36), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center), cornerRadius(8), s.Hover(s.Background(s.Palette.SurfaceHover)))
 	if row.on {
 		tile.Style(s.Background(s.Palette.Accent.Alpha(0.18)))
 	}
-	tile.PopoverMenu(safeEvent(func(m *ui.Menu) { sh.aiChatItems(m, chat) }))
+	if !row.empty || row.drafted {
+		tile.PopoverMenu(safeEvent(func(m *ui.Menu) { sh.aiChatItems(m, chat) }))
+	}
 	tile.Children(func() {
 		ui.Row().Style(s.Width(24), s.Height(24), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center), cornerRadius(6), s.Background(color)).Children(func() {
-			if letter := initialOf(row.name); letter != "" {
+			if letter := initialOf(row.name); letter != "" && !row.empty {
 				ui.Text(letter).Style(s.FontSize(13), s.FontWeight(s.Bold), s.TextColor(s.RGBA(255, 255, 255, 1)))
 			} else {
 				ui.Icon(discussionIcon).Style(s.FontSize(13), s.TextColor(s.RGBA(255, 255, 255, 1)))
@@ -913,7 +948,11 @@ func (sh *shell) aiChatRow(row aiListRow) {
 	if row.on {
 		line.Style(s.Background(s.Palette.Accent.Alpha(0.18)))
 	}
-	line.PopoverMenu(safeEvent(func(m *ui.Menu) { sh.aiChatItems(m, chat) }))
+	// There is nothing to do with a chat that has nothing in it.
+	bare := row.empty && !row.drafted
+	if !bare {
+		line.PopoverMenu(safeEvent(func(m *ui.Menu) { sh.aiChatItems(m, chat) }))
+	}
 	line.Children(func() {
 		open := navButtonBase().Label(row.name).OnClick(handler(func() { sh.showAIChat(chat) }))
 		open.Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(8), s.Padding(7, 0, 7, 8), s.Justify(s.Start))
@@ -925,6 +964,9 @@ func (sh *shell) aiChatRow(row aiListRow) {
 				agentMuted(state).Style(s.SingleLine(true))
 			})
 		})
+		if bare {
+			return
+		}
 		more := navButtonBase().Label(trf("More for %s", row.name))
 		more.Style(s.Padding(5), s.Margin(0, 6, 0, 0), s.NoShrink(true), cockpitRadius(0), s.Hover(s.Background(s.Palette.SurfaceHover)))
 		sh.aiChatMenu(chat, more)
@@ -1041,7 +1083,7 @@ func (sh *shell) aiConversation(chat *aiChat) {
 		following = following && event.DY >= 0
 		return false
 	}).Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill)).Children(func() {
-		ui.Column().Style(s.Width(s.Fill), s.Padding(14, 16), s.Gap(11), s.NoShrink(true)).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.MinHeight(s.Percent(100)), s.Padding(14, 16), s.Gap(11), s.NoShrink(true)).Children(func() {
 			ui.Show(liveBool(func() bool { return len(chat.Entries) == 0 }), func() { sh.aiBeginning(chat) })
 			rows := func() []aiRow { trackUI(); return chat.rows(v.steps) }
 			ui.Show(liveBool(func() bool { return !v.earlier && len(chat.rows(v.steps)) > aiRowsShown }), func() {
@@ -1232,7 +1274,14 @@ func (sh *shell) aiOfferView(chat *aiChat, call aichat.Call) {
 
 // aiBeginning is an empty chat: what it is about, and where the questions go.
 func (sh *shell) aiBeginning(chat *aiChat) {
-	ui.Column().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.Padding(4, 0, 0)).Children(func() {
+	// What is missing has the room to itself, and stands in the middle of it.
+	alone := s.Dynamic(func() s.Attr {
+		if trackUI(); sh.aiHurdle(chat) == "" {
+			return s.Justify(s.Start)
+		}
+		return s.Justify(s.Center)
+	})
+	ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.NoShrink(true), s.Align(s.Center), s.Gap(8), s.Padding(4, 0, 0), alone).Children(func() {
 		ui.DynamicOn(live(func() string { return sh.aiHurdle(chat) }), func(hurdle string) {
 			switch hurdle {
 			case aiNoService:
@@ -1245,7 +1294,6 @@ func (sh *shell) aiBeginning(chat *aiChat) {
 						a.openAIService("")
 					}
 				}))
-				sh.aiAboutSelect(chat)
 			case aiNoRoom:
 				ui.Text(trf("You have %d chats, as many as are kept", len(sh.ai.kept()))).Style(s.FontWeight(s.Bold))
 				mutedNote(tr("Delete one that you no longer need, or allow more in Settings > AI.")).Style(s.TextAlign(s.Center))

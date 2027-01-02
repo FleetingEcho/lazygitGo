@@ -570,10 +570,25 @@ func TestAIChatWithoutAServiceLeadsToTheSettings(t *testing.T) {
 	w.until("the chats are read", func() bool { return w.s.ai.current != nil })
 	w.frame()
 	w.screenshot("chat-none")
+	// It stands in the middle between the header and the field.
+	head, _ := w.tt.Find("Close the AI chat")
+	title, _ := w.tt.Find("Add a model first")
+	button, _ := w.tt.Find("Add service")
+	field, _ := w.tt.Find("Your question")
+	if above, below := title.Y-head.Y-head.H, field.Y-button.Y-button.H; above < 80 || above-below > 20 || below-above > 20 {
+		t.Errorf("%.0f is free above it and %.0f below", above, below)
+	}
+	if w.sees("What the chat is about") {
+		t.Error("a repository can be chosen with no model to ask about it")
+	}
 	w.click("Add service")
 	if !a.settingsUI.open || a.settingsUI.ai == nil {
 		t.Error("the form is not open")
 	}
+	a.settingsUI.ai = nil
+	aSavedAIService(t, a, "http://127.0.0.1:9")
+	a.closeSettings()
+	w.until("the choice of a repository", func() bool { return w.sees("What the chat is about") })
 }
 
 func TestAIChatScreens(t *testing.T) {

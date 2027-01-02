@@ -179,6 +179,9 @@ func TestAIChatIsAboutTheRepositoryInTheFolderPanel(t *testing.T) {
 	if open := s.aiOpenRepositories(); len(open) == 0 || open[0] != known || chat.Repo != "" {
 		t.Fatalf("%q, about %q", open, chat.Repo)
 	}
+	// The choice is there once a model is.
+	s.settings.AIServices, s.activeApp().settings.AIServices = services, services
+	w.frame()
 	w.click("What the chat is about")
 	w.frame()
 	w.screenshot("chat-about-choices")
@@ -193,7 +196,6 @@ func TestAIChatIsAboutTheRepositoryInTheFolderPanel(t *testing.T) {
 	if chat.Repo != known {
 		t.Errorf("the choice is gone: %q", chat.Repo)
 	}
-	s.settings.AIServices, s.activeApp().settings.AIServices = services, services
 	for _, tab := range s.allTabs() {
 		tab.app.sshSecretBackend = keychain
 	}
