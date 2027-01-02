@@ -236,6 +236,7 @@ func (a *app) agentConnectPage() {
 			ui.Text(tr("Agents on this computer")).Style(s.FontWeight(s.Bold))
 			agentMuted(tr("Start an agent again after you add it."))
 		})
+		iconButton("Look for agents again", "Look for agents again, after you installed one or changed its settings", refreshIcon, func() bool { return d.reading }, a.refreshAgentDialog)
 		navButton(tr("Choose their tools")).Tooltip(tr("What is ticked there counts for all agents")).OnClick(handler(func() { d.page = agentPageTools }))
 	})
 	if !d.read {

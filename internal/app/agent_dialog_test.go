@@ -216,6 +216,34 @@ func TestAgentDialogInstallsTheSkillForAllOrOne(t *testing.T) {
 	}
 }
 
+// An agent installed while the dialog is open is found by its refresh button, which
+// also forgets what was said of the others before.
+func TestAgentDialogLooksForAgentsAgain(t *testing.T) {
+	home := withAgentPrograms(t, nil, nil)
+	w := newAgentWindow(t)
+	a := w.s.activeApp()
+	a.openAgentDialog()
+	d := &a.agentDialog
+	w.until("the agents", func() bool { return d.read && !d.reading })
+	here := func(name string) bool {
+		return slices.ContainsFunc(d.list, func(agent agents.MCPAgent) bool { return agent.Name == name && agent.Here })
+	}
+	if here("Cursor") {
+		t.Fatal("Cursor is there before it is installed")
+	}
+	if err := os.Mkdir(filepath.Join(home, ".cursor"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	d.added["pi"], d.trouble["codex"] = true, agentTrouble{}
+	w.click("Look for agents again")
+	w.until("the agent that was installed", func() bool { return here("Cursor") && !d.reading })
+	if len(d.added) != 0 || len(d.trouble) != 0 || !a.agentDialog.open {
+		t.Errorf("what was said before stays: %v %v", d.added, d.trouble)
+	}
+	w.frame()
+	w.screenshot("connect-refresh")
+}
+
 func TestAgentDialogDownloadsTheSkill(t *testing.T) {
 	withAgentPrograms(t, nil, nil)
 	w := newAgentWindow(t)

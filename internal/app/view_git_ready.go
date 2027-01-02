@@ -66,17 +66,18 @@ func (a *app) gitReadyChip() {
 		if c.email != "" {
 			tooltip += " · " + c.email
 		}
-		// The button that hides the email lies over the chip's end, which keeps room
-		// for it: a button cannot hold another. There it stays under the pointer
-		// when the chip gets narrower.
-		ui.Row().Group().Style(s.Align(s.Center), s.NoShrink(true)).Children(func() {
+		// The button that hides the email lies over the gap after the chip, which the
+		// row reaches over: a button cannot hold another. There it takes no room, and
+		// stays under the pointer when the chip gets narrower.
+		row := ui.Row().Group().Style(s.Align(s.Center), s.NoShrink(true), s.Padding(0, pickerFooterGap, 0, 0), s.Margin(0, -pickerFooterGap, 0, 0))
+		if c.wide && c.hasEmail {
+			// It is lit as a whole, with the button over its end.
+			row.Style(s.Hover(s.Background(s.Palette.SurfaceHover)))
+		}
+		row.Children(func() {
 			button := navButtonBase().Label(tr("Git setup")).Tooltip(tooltip+"\n"+tr("Git, hosting, identity and SSH keys")).
 				Style(s.Height(26), s.NoShrink(true), s.Padding(0, 7), s.Gap(6), s.Align(s.Center),
 					homeButtonHover(s.Palette.SurfaceHover), s.TextColor(s.Palette.TextMuted))
-			if c.wide && c.hasEmail {
-				// The chip stays lit while the pointer is on the button over it.
-				button.Style(s.Padding(0, 28, 0, 7), s.GroupHover(s.Background(s.Palette.SurfaceHover)))
-			}
 			button.Children(func() {
 				ui.Box().Style(s.Width(7), s.Height(7), cornerRadius(4), s.NoShrink(true), s.Background(color))
 				if !c.wide {
@@ -103,7 +104,7 @@ func (a *app) homeEmailToggle(hidden bool) {
 		label, icon = "Show email on Home", mailIcon
 	}
 	navButtonBase().Label(tr(label)).Tooltip(tr(label)).
-		Style(s.Position(s.Absolute), s.Top(3), s.Right(4), s.Width(20), s.Height(20), s.Padding(0), s.Align(s.Center), s.Justify(s.Center),
+		Style(s.Position(s.Absolute), s.Top(3), s.Right(0), s.Width(16), s.Height(20), s.Padding(0), s.Align(s.Center), s.Justify(s.Center),
 			cornerRadius(5), s.TextColor(s.Palette.TextMuted), s.Hover(s.Background(s.Palette.Text.Alpha(0.14)), s.TextColor(s.Palette.Text)),
 			s.Opacity(0), s.GroupHover(s.Opacity(1)), s.FocusVisible(s.Opacity(1))).
 		Children(func() { ui.Icon(icon).Style(s.FontSize(13)) }).

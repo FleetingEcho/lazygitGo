@@ -170,6 +170,8 @@ func agentDialogTranslations() map[string][6]string {
 		"List what it has under way":                                      {"列出它正在进行的操作", "列出它正在進行的操作", "進行中の処理を一覧にする", "진행 중인 작업 나열", "Listar lo que tiene en marcha", "Lister ce qu’il a en cours"},
 
 		// The skill.
+		"Look for agents again": {"重新查找 Agent", "重新尋找 Agent", "エージェントを再検索", "에이전트 다시 찾기", "Volver a buscar agentes", "Rechercher à nouveau les agents"},
+		"Look for agents again, after you installed one or changed its settings": {"重新查找 Agent，适合在安装新的 Agent 或修改其设置之后使用", "重新尋找 Agent，適合在安裝新的 Agent 或修改其設定之後使用", "エージェントをインストールしたり設定を変更したりしたあとに、もう一度探します", "에이전트를 설치하거나 설정을 바꾼 뒤 다시 찾습니다", "Vuelve a buscar agentes después de instalar uno o cambiar su configuración", "Recherche à nouveau les agents après une installation ou un changement de réglages"},
 		"Download the skill": {"下载技能", "下載技能", "スキルをダウンロード", "스킬 다운로드", "Descargar la skill", "Télécharger le skill"},
 		"Download SKILL.md, to put it where you like. Agents look for it in a folder named lazygitgo-mcp.": {"下载 SKILL.md，自行存放到需要的位置。Agent 会在名为 lazygitgo-mcp 的文件夹里查找它。", "下載 SKILL.md，自行存放到需要的位置。Agent 會在名為 lazygitgo-mcp 的資料夾裡尋找它。", "SKILL.md をダウンロードして、好きな場所に置けます。エージェントは lazygitgo-mcp という名前のフォルダー内を探します。", "SKILL.md를 다운로드해 원하는 곳에 둘 수 있습니다. 에이전트는 lazygitgo-mcp라는 폴더에서 이 파일을 찾습니다.", "Descarga SKILL.md para guardarlo donde quieras. Los agentes lo buscan en una carpeta llamada lazygitgo-mcp.", "Téléchargez SKILL.md pour le placer où vous voulez. Les agents le cherchent dans un dossier nommé lazygitgo-mcp."},
 		"lazygitGo skill": {"lazygitGo 技能", "lazygitGo 技能", "lazygitGo スキル", "lazygitGo 스킬", "Skill de lazygitGo", "Skill lazygitGo"},

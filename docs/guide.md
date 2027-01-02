@@ -427,7 +427,8 @@ green while MCP is running. In the dialog:
 - **Connect** adds lazygitGo to Claude Code, Codex, OpenCode, Pi, DeepSeek Harness,
   Gemini CLI, GitHub Copilot or Cursor. Start the agent again afterwards. It can also
   test, repair and remove a connection. The test has the agent itself connect where
-  it can do so, and says what is wrong and what to do when it fails. For VS Code, Windsurf, Zed and others it shows the steps;
+  it can do so, and says what is wrong and what to do when it fails. For VS Code, Windsurf, Zed and others it shows the steps.
+  The refresh button looks for agents again after you install one or change its settings;
 - **Tools** is where you tick the parts that agents may use. It also says what each
   tool does, with something to tell your agent;
 - **Skill** teaches agents when to use the tools. They work without it. Install it for all of them, or for

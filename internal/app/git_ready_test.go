@@ -158,8 +158,8 @@ func TestTheEmailOnHomeCanBeHidden(t *testing.T) {
 		saveScreenshot(t, shots, "home-email-hover", h.tt)
 	}
 	before, _ := h.tt.Find("Hide email on Home")
-	if before.X < chip.X || before.X+before.W > chip.X+chip.W || before.Y < chip.Y || before.Y+before.H > chip.Y+chip.H {
-		t.Fatalf("the button is not inside the chip: %+v, %+v", before, chip)
+	if before.X < chip.X+chip.W-7 || before.X+before.W > chip.X+chip.W+pickerFooterGap || before.Y < chip.Y || before.Y+before.H > chip.Y+chip.H {
+		t.Fatalf("the button is not in the gap after the chip: %+v, %+v", before, chip)
 	}
 	h.click("Hide email on Home")
 	if h.tt.HasText("ada@example.com") || !h.tt.HasText("Git 2.51.0") {

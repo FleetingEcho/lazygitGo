@@ -192,8 +192,9 @@ type agentDialog struct {
 	few     bool
 	preview bool
 
-	read bool
-	list []agents.MCPAgent
+	// reading is set while the agents are looked for, and read once they were.
+	read, reading bool
+	list          []agents.MCPAgent
 	// connected is how many of them reach this lazygitGo.
 	connected int
 	skill     []agents.SkillPlace
@@ -219,7 +220,17 @@ func (a *app) openAgentDialog() {
 
 func (a *app) closeAgentDialog() { a.agentDialog.open = false }
 
+// refreshAgentDialog looks for the agents again. What was said of them before, as
+// that one has to be started again, goes: the user may have done so.
+func (a *app) refreshAgentDialog() {
+	d := &a.agentDialog
+	clear(d.added)
+	clear(d.trouble)
+	a.readAgentDialog()
+}
+
 func (a *app) readAgentDialog() {
+	a.agentDialog.reading = true
 	safego.Go(func() {
 		list := agentTools.MCPAgents()
 		skill, connected := agents.MCPGuide.Places(), 0
@@ -230,7 +241,7 @@ func (a *app) readAgentDialog() {
 		}
 		a.update(func() {
 			d := &a.agentDialog
-			d.list, d.connected, d.skill, d.read = list, connected, skill, true
+			d.list, d.connected, d.skill, d.read, d.reading = list, connected, skill, true, false
 		})
 	})
 }

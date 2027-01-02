@@ -30,7 +30,7 @@ func TestHomeFootOpensTheAIChat(t *testing.T) {
 			redraw()
 			tt.Frame()
 			var last ui.Rect
-			for _, label := range []string{"What's new", "Pull request inbox", "Keyboard shortcuts", "Git setup", "AI chat", "MCP", "Command line"} {
+			for _, label := range []string{"What's new", "Pull request inbox", "Keyboard shortcuts", "AI chat", "MCP", "Git setup", "Command line"} {
 				if label == "Keyboard shortcuts" && width < pickerFooterWide {
 					continue
 				}

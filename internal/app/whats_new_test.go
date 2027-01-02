@@ -88,8 +88,8 @@ func TestHomeTellsOfNewFeaturesOnce(t *testing.T) {
 	a, tt := newsPicker(t, true)
 	opened := false
 	a.showAIChat = func() { opened = true }
-	// One of those Home shows, which leads to a window.
-	first := whatsNew()[slices.IndexFunc(whatsNew(), func(feature featureNews) bool { return feature.id == "ai-chat" })]
+	// The newest that leads to the chat, which Home shows.
+	first := whatsNew()[slices.IndexFunc(whatsNew(), func(feature featureNews) bool { return feature.ai })]
 	if !tt.HasText(first.title) {
 		t.Fatalf("no news on Home: %q", tt.Texts())
 	}

@@ -366,6 +366,9 @@ func (a *app) pickerLayoutButton(label string, icon *ui.SVG, stacked, enabled, s
 	button.OnClick(a.on(func() { a.pickerStacked = stacked }))
 }
 
+// pickerFooterGap is between the buttons at the right of the foot.
+const pickerFooterGap float32 = 10
+
 func (a *app) pickerFooterView() {
 	size := ui.Current().Size()
 	quiet := s.Of(s.Height(26), s.Align(s.Center), s.TextColor(s.Palette.TextMuted),
@@ -393,8 +396,7 @@ func (a *app) pickerFooterView() {
 				ui.Text(tr("Keyboard shortcuts")).Style(s.FontSize(11), s.SingleLine(true))
 			}).OnClick(handler(a.openKeybindings))
 		})
-		ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Justify(s.End), s.Align(s.Center), s.Gap(10)).Children(func() {
-			a.gitReadyChip()
+		ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Justify(s.End), s.Align(s.Center), s.Gap(pickerFooterGap)).Children(func() {
 			ui.Show(liveBool(func() bool { return !a.settings.AIOff }), func() {
 				navButtonBase().Key("ai-chat-link").Label(tr("AI chat")).Tooltip(aiChatTip()).
 					Style(quiet, s.Padding(0, 7), s.Gap(6)).Children(func() {
@@ -403,6 +405,7 @@ func (a *app) pickerFooterView() {
 				}).OnClick(handler(a.toggleAIChat))
 			})
 			ui.Show(liveBool(func() bool { return !a.settings.MCPOff }), func() { a.agentChip(quiet) })
+			a.gitReadyChip()
 			navButtonBase().Label(tr("Command line")).Tooltip(tr("What you can do with the lazygitgo command")).
 				Style(quiet, s.Padding(0, 7), s.Gap(6)).Children(func() {
 				ui.Icon(terminalIcon).Style(s.FontSize(13))
