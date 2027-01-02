@@ -166,6 +166,10 @@ func TestAgentAddresses(t *testing.T) {
 			t.Errorf("%+v: %q %s (%v), want %q %s", test.args, got, code, err, test.want, test.code)
 		}
 	}
+	// The other tools take the short form as well, and look for the container.
+	for repo, code := range map[string]string{"docker://gone/x": "repo_not_found", "docker://sleepy/x": "unsupported", "podman://two/x": "ambiguous", "other://api/x": "invalid_params"} {
+		w.want(w.ask(w.bridge, "show_graph", `{"repo":"`+repo+`"}`), agentFailed, code)
+	}
 	if got := readWSLList([]byte("U\x00b\x00u\x00n\x00t\x00u\x00\r\x00\n\x00")); !slices.Equal(got, []string{"Ubuntu"}) {
 		t.Errorf("distributions: %q", got)
 	}

@@ -3,7 +3,11 @@ package app
 import (
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
+
+	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
 
 func TestAgentShowsPages(t *testing.T) {
@@ -63,6 +67,36 @@ func TestAgentShowsAChangedFile(t *testing.T) {
 	}
 	w.until("the line", func() bool { return a.changesDiffTarget == nil })
 	w.want(w.ask(w.bridge, "show_changes", `{"file":"two.txt"}`), agentFailed, "target_not_found")
+}
+
+// What an agent has just done in the repository is there when it shows it, also
+// where nothing watches the files, as on another machine.
+func TestAgentShowsWhatItHasJustDone(t *testing.T) {
+	w := newAgentWindow(t)
+	a := w.s.activeApp()
+	w.until("a quiet repository", func() bool { return !a.refreshBusy && !a.repositoryDetailsLoading })
+	write := func(name string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(w.root, name), []byte("new\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("fresh.txt")
+	w.want(w.ask(w.bridge, "show_changes", `{"file":"fresh.txt"}`), agentDone, "")
+	agentGit(t, w.root, "add", "fresh.txt")
+	w.want(w.ask(w.bridge, "prepare_commit", `{"title":"Fresh"}`), agentAsking, "")
+	if !slices.ContainsFunc(a.snapshot.Files, func(f repository.File) bool { return f.Path == "fresh.txt" && f.Staged }) {
+		t.Error("the commit form does not know of the staged file")
+	}
+
+	// While the user works there the repository is not read, and the answer says so.
+	write("later.txt")
+	a.blameLoading = true
+	answer := w.ask(w.bridge, "show_changes", `{"file":"later.txt"}`)
+	a.blameLoading = false
+	if answer.Error == nil || !strings.Contains(answer.Error.Message, "could not read the repository again") {
+		t.Errorf("the answer hides that it is old: %+v %+v", answer, answer.Error)
+	}
 }
 
 func TestHostingItem(t *testing.T) {

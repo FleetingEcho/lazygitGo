@@ -158,6 +158,9 @@ type app struct {
 	reconnectRemote func()
 	// renewConnection replaces a connection that has ended, unasked.
 	renewConnection func()
+	// readAgain is requestQuietRefresh for an agent, which cannot name it: the chat
+	// of the page reaches the same code.
+	readAgain func()
 	// windowShortcut is the window's global shortcut, shared by its pages.
 	windowShortcut *windowShortcut
 	loginStart     loginStartState

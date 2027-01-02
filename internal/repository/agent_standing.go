@@ -12,6 +12,8 @@ type Standing struct {
 	Head, Branch, Upstream string
 	// UpstreamHead is the commit Upstream is at, as this repository knows it.
 	UpstreamHead string
+	// upstreamRef is the whole name of Upstream.
+	upstreamRef string
 	// Ahead is how many commits Upstream does not have, -1 where that is unknown.
 	Ahead     int
 	Conflicts []string
@@ -38,10 +40,44 @@ func (s *gitSession) Standing(ctx context.Context) (Standing, error) {
 		if err != nil {
 			return Standing{}, err
 		}
-		standing.UpstreamHead = strings.TrimSpace(hash)
+		name, err := s.chatGit(ctx, "rev-parse", "--symbolic-full-name", "@{upstream}")
+		if err != nil {
+			return Standing{}, err
+		}
+		standing.UpstreamHead, standing.upstreamRef = strings.TrimSpace(hash), strings.TrimSpace(name)
+	}
+	if standing.Ahead != 0 && standing.Branch != "" && standing.Head != "" {
+		if err := s.standAtNamesake(ctx, &standing); err != nil {
+			return Standing{}, err
+		}
 	}
 	standing.Operation, standing.Origin = string(operation.Type), operation.OrigSHA
 	return standing, nil
+}
+
+// standAtNamesake takes the branch of the same name at a remote for the upstream
+// where the branch has none, or where that one lacks its commits: a push such as
+// "git push origin HEAD" sets no upstream, and one begun from origin/main has that.
+func (s *gitSession) standAtNamesake(ctx context.Context, standing *Standing) error {
+	output, err := s.chatGit(ctx, "for-each-ref", "--format=%(objectname) %(refname)", "refs/remotes/*/"+standing.Branch)
+	if err != nil {
+		return err
+	}
+	for line := range strings.Lines(output) {
+		hash, name, _ := strings.Cut(strings.TrimSpace(line), " ")
+		has, err := s.commitWithin(ctx, standing.Head, hash)
+		if err != nil {
+			return err
+		}
+		if has || standing.Upstream == "" {
+			standing.Upstream, standing.upstreamRef, standing.UpstreamHead = strings.TrimPrefix(name, "refs/remotes/"), name, hash
+		}
+		if has {
+			standing.Ahead = 0
+			return nil
+		}
+	}
+	return nil
 }
 
 func parseStanding(output string) Standing {
@@ -135,11 +171,7 @@ func (s *gitSession) MovedSince(ctx context.Context, before, now Standing) (Move
 		}
 	}
 	if now.UpstreamHead != "" && now.UpstreamHead != before.UpstreamHead {
-		name, err := s.chatGit(ctx, "rev-parse", "--symbolic-full-name", "@{upstream}")
-		if err != nil {
-			return Moved{}, err
-		}
-		moves, _, err := s.movesSince(ctx, strings.TrimSpace(name), before.UpstreamHead)
+		moves, _, err := s.movesSince(ctx, now.upstreamRef, before.UpstreamHead)
 		if err != nil {
 			return Moved{}, err
 		}

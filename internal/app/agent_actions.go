@@ -300,7 +300,7 @@ func agentActions() []agentAction {
 		},
 		{
 			name: "search_workbench", group: agentGroupWorkbench, limit: agentWorkbenchLimit, reads: true, run: searchWorkbenchAction,
-			help: "Find which of all the user's repositories has a branch, open or not, and how it stands. Ahead and behind are as last fetched. Without arguments, an overview of the repositories.",
+			help: "Find which repository in the user's Workbench has a branch, open or not, and how it stands. Those on SSH hosts and in containers are not in it; list_repositories gives the open ones. Ahead and behind are as last fetched. Without arguments, an overview of the repositories.",
 			input: agentInput(nil, map[string]any{
 				"words": agentText("Parts of a branch, repository or folder."),
 				"state": map[string]any{"type": "string", "enum": agentWorkbenchStateNames(), "description": "local_only: has no upstream."},
@@ -311,7 +311,7 @@ func agentActions() []agentAction {
 		},
 		{
 			name: "list_recent_commits", group: agentGroupWorkbench, limit: agentWorkbenchLimit, reads: true, run: recentCommitsAction,
-			help: "List the latest commits across all the user's repositories, newest first, such as to find where they last worked.",
+			help: "List the latest commits across the repositories in the user's Workbench, newest first, such as to find where they last worked. Those on SSH hosts and in containers are not in it.",
 			input: agentInput(nil, map[string]any{
 				"author": agentText("Part of a name or email, or \"" + agentAnyone + "\". The user if left out."),
 				"words":  agentText("Part of the message."),
@@ -623,6 +623,8 @@ type agentCall struct {
 	asked bool
 	// welcomed is when the user gave it leave to use its repository.
 	welcomed time.Time
+	// stale says that its repository could not be read again for it.
+	stale bool
 	// pressed says that it was the button of an offer in a chat.
 	pressed bool
 	// where is what the caller said of the place of a page, and places that its

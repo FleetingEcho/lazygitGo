@@ -150,7 +150,7 @@ func showChangesAction(c *agentCall) (any, error) {
 				return nil
 			}
 			if !slices.ContainsFunc(a.snapshot.Files, func(f repository.File) bool { return f.Path == result.File }) {
-				return agentFail("target_not_found", "%q has no uncommitted changes", result.File)
+				return agentFail("target_not_found", "%q has no uncommitted changes%s", result.File, c.asRead())
 			}
 			if args.Line > 0 {
 				a.changesDiffTarget = &changesDiffTarget{path: result.File, line: args.Line}
@@ -193,7 +193,7 @@ func showConflictsAction(c *agentCall) (any, error) {
 			}
 			switch {
 			case len(result.Conflicts) == 0:
-				return agentFail("target_not_found", "no file has a conflict now")
+				return agentFail("target_not_found", "no file has a conflict now%s", c.asRead())
 			case file == "":
 				file = result.Conflicts[0]
 			case !slices.Contains(result.Conflicts, file):

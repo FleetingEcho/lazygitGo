@@ -363,6 +363,15 @@ func toolMissing(program, output string, err error) bool {
 		strings.Contains(details, "env: ") && strings.Contains(details, program) && strings.Contains(details, "no such file or directory")
 }
 
+// toolNotFound says where gh or glab is missing: there is the repository's own
+// machine, which the sign-in of this computer can stand in for.
+func toolNotFound(program string, there bool) error {
+	if there {
+		return fmt.Errorf("%w: %s is not on the repository's own machine. Install it there and sign in with '%s auth login', or choose in Git setup to use the sign-in saved on this computer", ErrPullRequestSetup, program, program)
+	}
+	return fmt.Errorf("%w: install %s, then authenticate it with '%s auth login'", ErrPullRequestSetup, program, program)
+}
+
 // toolContext is what gh and glab need to run here by the chosen way.
 func (s *gitSession) toolContext(ctx context.Context, env []string) (context.Context, error) {
 	if s.hostingRouteInUse() != HostingRouteThrough {
@@ -480,7 +489,7 @@ func (s *gitSession) runHosting(ctx context.Context, program string, arguments [
 		// red command-log entry.
 		details := strings.ToLower(output + " " + err.Error())
 		if toolMissing(program, output, err) {
-			return output, fmt.Errorf("%w: install %s, then authenticate it with '%s auth login'", ErrPullRequestSetup, program, program)
+			return output, toolNotFound(program, !here)
 		}
 		if strings.Contains(details, "no pull requests found") || strings.Contains(details, "no merge requests found") {
 			return output, ErrPullRequestMissing

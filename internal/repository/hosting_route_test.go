@@ -228,3 +228,13 @@ func TestProxiedEnvironmentAndSecrets(t *testing.T) {
 		t.Errorf("told to the machine = %v", got)
 	}
 }
+
+func TestAMissingToolIsNamedWithItsMachine(t *testing.T) {
+	here, there := toolNotFound("gh", false), toolNotFound("gh", true)
+	if !errors.Is(here, ErrPullRequestSetup) || !errors.Is(there, ErrPullRequestSetup) {
+		t.Fatal("the setup error is lost")
+	}
+	if strings.Contains(here.Error(), "own machine") || !strings.Contains(there.Error(), "not on the repository's own machine") || !strings.Contains(there.Error(), "this computer") {
+		t.Errorf("here: %v; there: %v", here, there)
+	}
+}

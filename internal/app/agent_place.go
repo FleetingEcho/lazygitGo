@@ -14,6 +14,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 
+	"github.com/FleetingEcho/lazygitGo/internal/container"
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
 
@@ -51,6 +52,14 @@ func (c *agentCall) target(name string) (agentTarget, error) {
 	name = strings.TrimSpace(name)
 	if c.who.bound != "" {
 		return c.boundTarget(name)
+	}
+	if scheme, _, _ := strings.Cut(name, "://"); container.ValidEngine(strings.ToLower(scheme)) && scheme != name {
+		// open_repository takes this short form, so an agent goes on with it.
+		address, err := c.repositoryAddress(openArguments{Address: name})
+		if err != nil {
+			return agentTarget{}, err
+		}
+		name = address
 	}
 	path, shown := name, false
 	if _, remote := canonicalRemoteReference(path); !remote && path != "" {
@@ -298,7 +307,7 @@ func (d *agentDesk) accept(task string) {
 // ready waits for the repository to be read.
 func (c *agentCall) ready(t *tab) error {
 	asked := false
-	return c.until(func() (bool, error) {
+	if err := c.until(func() (bool, error) {
 		a := t.app
 		// Only the user can say that a host is the right one.
 		if asking := a.state == stateLoading && a.ssh.hostKeyPrompt != nil; asking != asked {
@@ -337,7 +346,49 @@ func (c *agentCall) ready(t *tab) error {
 			return false, nil
 		}
 		return true, nil
+	}); err != nil {
+		return err
+	}
+	return c.reread(t, agentRereadWait)
+}
+
+// agentRereadWait is how long a call waits for its repository to be read again.
+const agentRereadWait = 10 * time.Second
+
+// reread reads a repository again and waits for it. An agent asks about what it has
+// just done there, which the app has not seen: it watches no other machine, and no
+// repository while its window is in the back. Where the user's work does not let it,
+// or it takes longer than limit, the call goes on with what was read last.
+func (c *agentCall) reread(t *tab, limit time.Duration) error {
+	end, began, token := time.Now().Add(limit), false, uint64(0)
+	c.stale = false
+	return c.until(func() (bool, error) {
+		a := t.app
+		switch {
+		case began && (!a.refreshBusy || a.refreshToken != token):
+			return true, nil
+		case !c.held(t), a.state != stateReady, a.editorOnlyWorkspace(), a.connectionHeld(), time.Now().After(end):
+			c.stale = true
+			return true, nil
+		case began, a.refreshBusy, a.actionBusy, a.repositoryDetailsLoading:
+			// A read that goes on may have begun before the agent's change.
+			return false, nil
+		}
+		if a.readAgain != nil && a.quietRefreshAllowed() && !a.menuShowing {
+			a.readAgain()
+		}
+		began, token = a.refreshBusy, a.refreshToken
+		c.stale = !began
+		return !began, nil
 	})
+}
+
+// asRead is added to what a call did not find, where that may have changed.
+func (c *agentCall) asRead() string {
+	if c.stale {
+		return " as far as lazygitGo knows; it could not read the repository again just now, so try again in a moment"
+	}
+	return ""
 }
 
 // openTarget is the repository a call names, which has to be open and read: what

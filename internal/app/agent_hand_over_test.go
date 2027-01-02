@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -206,6 +207,39 @@ func TestAnAgentIsNotToldOfWorkThatWasNotDone(t *testing.T) {
 			t.Errorf("%s: %q, want %s, %v", test.name, outcome, test.outcome, err)
 		}
 	}
+
+	// A push counts as well where it set no upstream, or the upstream is another branch.
+	for _, upstream := range []string{"", "origin/work"} {
+		name := "own" + strconv.Itoa(len(upstream))
+		git("checkout", "-q", "--no-track", "-b", name, "origin/work")
+		if upstream != "" {
+			git("branch", "-q", "--set-upstream-to", upstream)
+		}
+		// The first push, one that is undone instead, and one to a branch that is there.
+		for _, want := range []string{"done", "rewound", "done"} {
+			empty("mine")
+			before, err := session.Standing(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if outcome, err := waitOutcome(t.Context(), session, waitPush, before, before); outcome != "" || err != nil {
+				t.Errorf("%s: %q at first, %v", name, outcome, err)
+			}
+			if want == "done" {
+				git("push", "-q", "origin", "HEAD:refs/heads/"+name)
+			} else {
+				git("reset", "-q", "--soft", "HEAD~1")
+			}
+			now, err := session.Standing(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if outcome, err := waitOutcome(t.Context(), session, waitPush, before, now); outcome != want || err != nil {
+				t.Errorf("%s: %q, want %s, %v", name, outcome, want, err)
+			}
+		}
+	}
+	git("checkout", "-q", "work")
 
 	// The same through the tool, as an agent is told.
 	for _, action := range []string{waitCommit, waitPush} {
