@@ -2510,10 +2510,12 @@ func (a *app) sceneSettings() {
 			ui.Row().Style(s.Align(s.Center), s.Gap(4), s.Wrap(true)).Children(func() {
 				for _, view := range beachViews {
 					settingsOptionButton(tr(view.name), func() bool { return beachViewOf(tune().Shore).id == view.id }).Label(tr("View of the sea") + ": " + tr(view.name)).
-						OnClick(handler(func() { change(func(tune *backdropTune) { tune.Shore = view.id }) }))
+						OnClick(handler(func() { change(func(tune *backdropTune) { tune.Shore, tune.Turn = view.id, nil }) }))
 				}
 			})
 		})
+		slider("View angle", "How far you look to the left or right of straight out to sea", -maxBeachAngle, maxBeachAngle, 1, beachAngleText,
+			func() float64 { return tune().beachView().angle() }, func(tune *backdropTune, v float64) { tune.Turn = &v })
 		slider("Wave size", "How high the waves are. Larger ones break farther out and run farther up the sand.", minWaves, maxWaves, 0.25, times,
 			func() float64 { return tune().waves() }, func(tune *backdropTune, v float64) { tune.Amount = v })
 	})

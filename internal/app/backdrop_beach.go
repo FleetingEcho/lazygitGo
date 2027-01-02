@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"math"
 	"sync"
 
@@ -31,10 +32,16 @@ type beachView struct {
 	turn, horizon, eye, away float32
 }
 
+// beachSeaward is the turn, in degrees, of one who looks straight out to sea.
+const beachSeaward = 49.0
+
+// maxBeachAngle is how far to either side of that the user may turn, in degrees.
+const maxBeachAngle = 80.0
+
 // beachViews are those to choose from, the usual one first.
 var beachViews = [...]beachView{
 	{"", "Along the shore", 0, 0.53, 1.7, 4.15},
-	{"sea", "Facing the sea", 49 * math.Pi / 180, 0.58, 1.7, 5.8},
+	{"sea", "Facing the sea", beachSeaward * math.Pi / 180, 0.58, 1.7, 5.8},
 	{"above", "From higher up", 25 * math.Pi / 180, 0.66, 4, 9},
 }
 
@@ -46,6 +53,30 @@ func beachViewOf(id string) beachView {
 		}
 	}
 	return beachViews[0]
+}
+
+// angle is how many degrees to the right of straight out to sea the view looks.
+func (view beachView) angle() float64 {
+	return math.Round(float64(view.turn)*180/math.Pi - beachSeaward)
+}
+
+// beachView is the view of the user's choice, turned as they have it.
+func (tune backdropTune) beachView() beachView {
+	view := beachViewOf(tune.Shore)
+	if tune.Turn != nil && !math.IsNaN(*tune.Turn) {
+		view.turn = float32((beachSeaward + min(max(*tune.Turn, -maxBeachAngle), maxBeachAngle)) * math.Pi / 180)
+	}
+	return view
+}
+
+func beachAngleText(angle float64) string {
+	arrow := "↑"
+	if angle < 0 {
+		arrow = "←"
+	} else if angle > 0 {
+		arrow = "→"
+	}
+	return fmt.Sprintf("%s %.0f°", arrow, math.Abs(angle))
 }
 
 // The size of the waves the user may choose, as a share of the usual.

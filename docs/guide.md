@@ -975,6 +975,13 @@ imported server after the import. The settings from before are kept in the
 `settings-backups` folder of the app's data directory, and **Undo the import** puts
 them back until the app closes.
 
+### The beach
+
+**Settings → Appearance → Background effect → Beach** shows waves that roll in on a shore.
+**View of the sea** says where you stand. Drag **View angle** to look up to 80° to the left or
+right of straight out to sea; the picture turns as you drag. Choosing a view again gives it
+back its own angle.
+
 ### The sky and the weather
 
 **Settings → Appearance → Background effect → Sky and weather** shows the sky as it is

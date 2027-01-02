@@ -123,6 +123,9 @@ type backdropTune struct {
 	Way string `json:"way,omitempty"`
 	// Shore is the id of one of beachViews, the usual one when empty.
 	Shore string `json:"shore,omitempty"`
+	// Turn is how many degrees to the right of straight out to sea one looks, as the
+	// view of Shore does when missing.
+	Turn *float64 `json:"turn,omitempty"`
 	// Hour and Weather are what the sky stays at, "" for those of the moment. Place is
 	// whose sun it follows, "" for one with this computer's time. Light is how much a
 	// picture of the user takes on, all of it when missing.
@@ -280,7 +283,7 @@ func sceneChoiceOf(settings appSettings, name string) *sceneChoice {
 		}
 	}
 	if scene.shored {
-		choice.amount, choice.shore = tune.waves(), beachViewOf(tune.Shore)
+		choice.amount, choice.shore = tune.waves(), tune.beachView()
 	}
 	if name == "snow" {
 		choice.storms(tune.snowAmount())

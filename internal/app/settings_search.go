@@ -108,6 +108,7 @@ var settingsSearchCatalog = []settingsSearchOption{
 	{settingsPageAppearance, "Snow depth", "How high the snow piles up, 0 for none"},
 	{settingsPageAppearance, "Boats on the water", "How many there are, 0 for none; from two on, one is a ferry"},
 	{settingsPageAppearance, "View of the sea", "Where you stand on the beach, and which way you look"},
+	{settingsPageAppearance, "View angle", "How far you look to the left or right of straight out to sea"},
 	{settingsPageAppearance, "Wave size", "How high the waves are. Larger ones break farther out and run farther up the sand."},
 	{settingsPageAppearance, "Fireworks display", "A festival with a finale, or an endless random sky"},
 	{settingsPageAppearance, "Tree position", "Which side of the window the tree stands on"},

@@ -148,6 +148,18 @@ func TestBeachChoices(t *testing.T) {
 	if choice.shore.id != "sea" || choice.amount != maxWaves {
 		t.Errorf("chosen: %+v, waves of %v", choice.shore, choice.amount)
 	}
+	// The user's own angle turns the view and leaves the rest of it.
+	for _, c := range []struct{ turn, want float64 }{{0, 0}, {-30, -30}, {33, 33}, {-500, -maxBeachAngle}, {500, maxBeachAngle}, {math.NaN(), -24}} {
+		view := backdropTune{Shore: "above", Turn: &c.turn}.beachView()
+		if view.angle() != c.want || view.eye != 4 || view.away != 9 {
+			t.Errorf("turned by %v: %+v looks at %v", c.turn, view, view.angle())
+		}
+	}
+	for i, want := range []float64{-49, 0, -24} {
+		if got := beachViews[i].angle(); got != want {
+			t.Errorf("%s looks at %v, want %v", beachViews[i].name, got, want)
+		}
+	}
 	if view := beachViewOf("gone"); view != beachViews[0] {
 		t.Errorf("an unknown view is %+v", view)
 	}
@@ -167,18 +179,23 @@ func TestPaintBeachPictures(t *testing.T) {
 	}
 	for _, c := range []struct {
 		name    string
-		view    int
+		view    backdropTune
 		seconds float64
-	}{{"along-1", 0, 22}, {"along-2", 0, 24}, {"along-3", 0, 26}, {"along-4", 0, 27.5}, {"sea", 1, 25}, {"above", 2, 26}} {
-		of := beachMoment{seconds: c.seconds, waves: 1, view: beachViews[c.view]}
-		tt := ui.NewTester(func() {
-			ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Draw(func(p *ui.Painter, r ui.Rect) {
-				beachShader().Draw(p, r, shader.Options{Uniforms: of.values()})
-			})
-		}, 1280, 800)
-		tt.Frame()
-		saveScreenshot(t, to, "beach-"+c.name, tt)
-		tt.Close()
+	}{{"along-1", backdropTune{}, 22}, {"along-2", backdropTune{}, 24}, {"along-3", backdropTune{}, 26}, {"along-4", backdropTune{}, 27.5},
+		{"sea", backdropTune{Shore: "sea"}, 25}, {"above", backdropTune{Shore: "above"}, 26},
+		{"left", backdropTune{Shore: "sea", Turn: new(-maxBeachAngle)}, 25}, {"half-right", backdropTune{Shore: "sea", Turn: new(40.0)}, 25},
+		{"right", backdropTune{Shore: "sea", Turn: new(maxBeachAngle)}, 25}, {"above-right", backdropTune{Shore: "above", Turn: new(maxBeachAngle)}, 25}} {
+		t.Run(c.name, func(t *testing.T) {
+			of := beachMoment{seconds: c.seconds, waves: 1, view: c.view.beachView()}
+			tt := ui.NewTester(func() {
+				ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Draw(func(p *ui.Painter, r ui.Rect) {
+					beachShader().Draw(p, r, shader.Options{Uniforms: of.values()})
+				})
+			}, 1280, 800)
+			tt.Frame()
+			saveScreenshot(t, to, "beach-"+c.name, tt)
+			tt.Close()
+		})
 	}
 }
 
@@ -219,5 +236,47 @@ func TestBeachShowsBehindTheApp(t *testing.T) {
 		if shots := os.Getenv("MYGO_SHOTS"); shots != "" {
 			saveScreenshot(t, shots, "beach-app-"+c.name, tt)
 		}
+	}
+}
+
+// The slider turns the view that shows, and a view chosen by name has its own angle again.
+func TestBeachAngleIsDragged(t *testing.T) {
+	kept := backdropSettings
+	t.Cleanup(func() { setBackdrop(kept) })
+	a := newApp(fakeOpener{})
+	a.settings.BackdropEffect = "beach"
+	a.settingsChanged()
+	tt := ui.NewTester(func() { ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(a.appearanceSettings) }, 900, 1800)
+	t.Cleanup(tt.Close)
+	frame := func() { redraw(); tt.Frame() }
+	frame()
+	var at ui.Rect
+	for _, one := range tt.AccessAll() {
+		if one.Role == ui.RoleSlider && one.Name == "View angle" {
+			at = one.Bounds
+		}
+	}
+	if at.W == 0 || !tt.HasText("← 49°") {
+		t.Fatal("there is no slider that says how the view looks")
+	}
+	place := func(share float32) ui.Point { return ui.Point{X: at.X + 10 + (at.W-20)*share, Y: at.Y + at.H/2} }
+	tt.Drag(place(0.2), place(0.75))
+	frame()
+	tune := a.backdropTune()
+	if tune.Turn == nil || math.Abs(*tune.Turn-40) > 3 || currentScene.Load().shore != tune.beachView() {
+		t.Fatalf("dragged to three quarters: %+v, shown %+v", tune, currentScene.Load().shore)
+	}
+	if !tt.HasText(beachAngleText(*tune.Turn)) {
+		t.Errorf("it does not say %v", *tune.Turn)
+	}
+	if shots := os.Getenv("MYGO_SHOTS"); shots != "" {
+		saveScreenshot(t, shots, "beach-angle", tt)
+	}
+	if err := tt.Click("View of the sea: Facing the sea"); err != nil {
+		t.Fatal(err)
+	}
+	frame()
+	if tune := a.backdropTune(); tune.Turn != nil || tune.beachView() != beachViews[1] {
+		t.Errorf("the named view keeps the angle: %+v", tune)
 	}
 }
