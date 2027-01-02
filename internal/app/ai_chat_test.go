@@ -332,7 +332,7 @@ func TestAIChatOnlyReads(t *testing.T) {
 	for _, repo := range []string{"", w.root} {
 		for _, tool := range aiTools(&aiChat{Repo: repo}, *w.s.currentSettings()) {
 			names = append(names, tool.name)
-			if !tool.reads && !tool.offer && tool.name != aiOpenTool && tool.name != aiPanelTool && tool.name != aiGoAgentTool && tool.name != aiScanTool && tool.name != aiServerChangeTool {
+			if !tool.reads && !tool.offer && tool.name != aiOpenTool && tool.name != aiPanelTool && tool.name != aiGoAgentTool && tool.name != aiScanTool && tool.name != aiServerChangeTool && tool.name != aiFetchTool {
 				t.Errorf("%s runs by itself", tool.name)
 			}
 			if aiToolWords[tool.name] == "" {
@@ -627,6 +627,9 @@ func TestAIChatScreens(t *testing.T) {
 		w.s.openAIGuide()
 		w.frame()
 		shot("zh-everything")
+		w.tt.Type("分支")
+		w.frame()
+		shot("zh-everything-found")
 		w.s.closeAIGuide()
 		w.frame()
 		w.put("one.txt 的第二行是谁加的，为什么？")

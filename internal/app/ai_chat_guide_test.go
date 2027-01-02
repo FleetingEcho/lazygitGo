@@ -81,9 +81,14 @@ func TestAIChatListsEverythingItCanDo(t *testing.T) {
 	on.AgentLogs, on.AgentWorkbench = true, true
 	general := &aiChat{}
 	var listed []string
+	asked := map[string]bool{}
 	for _, topic := range s.aiTopics(general) {
 		for _, one := range topic.questions {
 			listed = append(listed, one.tools...)
+			if asked[one.ask] {
+				t.Errorf("%q is there twice", one.ask)
+			}
+			asked[one.ask] = true
 			if _, short, _ := aiMissing(general, on, one); short != "" {
 				t.Errorf("%q cannot be asked with everything on: %s", one.ask, short)
 			}
@@ -132,6 +137,65 @@ func TestAIChatListsEverythingItCanDo(t *testing.T) {
 	w.frame()
 	if s.ai.view.guide || chat.draft != "Which branches are not merged yet?" || len(chat.Entries) != 2 || !s.ai.view.writing() {
 		t.Errorf("list %v, %q, %d entries", s.ai.view.guide, chat.draft, len(chat.Entries))
+	}
+}
+
+// The list is searched by the words of a question or of its topic, in any order, and
+// what was found is marked.
+func TestAIChatGuideIsSearched(t *testing.T) {
+	talk := newAITalk(t, func(w io.Writer, n int, body string) { aiSays(w, "Fine.") })
+	w, _ := newAIChatWindow(t, talk)
+	s, chat := w.s, w.s.ai.current
+	put := "Put this question in the field: "
+	there := func(question string) bool { _, found := w.tt.Find(put + question); return found }
+	s.openAIGuide()
+	w.frame()
+	w.tt.Type("LATEST sum")
+	w.frame()
+	w.screenshot("chat-everything-found")
+	if s.ai.view.guideQuery != "LATEST sum" || !there("Sum up the latest pull request") || there("Open the latest pull request") || there("Did CI pass on main?") {
+		t.Fatalf("%q finds %q", s.ai.view.guideQuery, w.tt.Texts())
+	}
+	w.tt.Key(0, ui.KeyEscape)
+	w.frame()
+	if !s.ai.view.guide || s.ai.view.guideQuery != "" || !there("Did CI pass on main?") {
+		t.Fatalf("after Escape: list %v, %q", s.ai.view.guide, s.ai.view.guideQuery)
+	}
+	w.tt.Type("issues and CI")
+	w.frame()
+	if !there("Which pull requests are mine?") || there("Is MCP on?") {
+		t.Error("the name of a topic does not find its questions")
+	}
+	w.tt.Key(0, ui.KeyEscape)
+	w.tt.Type("xyzzy")
+	w.frame()
+	w.screenshot("chat-everything-none")
+	if !w.tt.HasText("Nothing in this list matches. You can still ask it in your own words.") {
+		t.Error("it does not say that nothing was found")
+	}
+	w.tt.Key(0, ui.KeyEnter)
+	w.tt.Key(0, ui.KeyEscape)
+	w.tt.Key(0, ui.KeyEscape)
+	w.frame()
+	if s.ai.view.guide || chat.draft != "" {
+		t.Fatalf("list %v, %q", s.ai.view.guide, chat.draft)
+	}
+	s.openAIGuide()
+	w.frame()
+	w.tt.Type("unmerged")
+	s.closeAIGuide()
+	w.frame()
+	s.openAIGuide()
+	w.frame()
+	if s.ai.view.guideQuery != "" {
+		t.Errorf("it opens with %q", s.ai.view.guideQuery)
+	}
+	w.tt.Type("not merged")
+	w.frame()
+	w.tt.Key(0, ui.KeyEnter)
+	w.frame()
+	if s.ai.view.guide || chat.draft != "Which branches are not merged yet?" || !s.ai.view.writing() {
+		t.Errorf("list %v, %q", s.ai.view.guide, chat.draft)
 	}
 }
 

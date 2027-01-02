@@ -87,7 +87,7 @@ func agentToolTranslations() map[string][6]string {
 
 func addAgentToolWords(all catalogSet) {
 	for i, language := range [...]string{"zh-Hans", "zh-Hant", "ja", "ko", "es", "fr"} {
-		for _, words := range []map[string][6]string{agentToolTranslations(), agentDialogTranslations(), agentWorkTranslations(), aiSettingsTranslations(), aiChatTranslations(), windowTranslations()} {
+		for _, words := range []map[string][6]string{agentToolTranslations(), agentDialogTranslations(), agentWorkTranslations(), aiSettingsTranslations(), aiChatTranslations(), aiGuideTranslations(), windowTranslations()} {
 			for english, translated := range words {
 				// A word that is said elsewhere too stays as it is there.
 				if all[language][english] == "" {

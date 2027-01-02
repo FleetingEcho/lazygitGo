@@ -327,7 +327,7 @@ this computer may itself pass on what it gets, as a proxy does: that depends on 
 
 - With a model added, a new chat shows three things it can do, each with a question to try. Click one and it is in
   the field, for you to change or send. The light bulb at the top of a chat lists
-  everything by topic, also later in a chat. A gray question cannot be answered yet: click it
+  everything by topic, also later in a chat, and its search marks the words it finds. A gray question cannot be answered yet: click it
   for the switch in Settings, a model that can use tools, or a General chat.
 - **About repo** in a new chat chooses one open repository, or **General** for all of them.
   The one in the panel beside the terminals is there as well, without a tab of its own.
@@ -368,6 +368,9 @@ this computer may itself pass on what it gets, as a proxy does: that depends on 
 - "Which language servers does this project need?" lists them. Ask it to install, update,
   enable, disable or remove some, and it gives you a button that does so; removing asks
   once more. What is on or off is so for all your repositories. It removes only what lazygitGo downloaded, or a server you added to the list.
+- "Fetch this repository" gives you a button that does what **Fetch** in the toolbar does,
+  for the repository it names, which has to be open. Nothing is fetched until you press
+  it. It has no button for a pull or a push: those stay with you.
 - By itself it changes nothing. When it wants to show you a page or your conflicts, you get a
   button, and nothing opens until you press it. A commit message or the text of a pull
   request comes in the answer, for you to copy.

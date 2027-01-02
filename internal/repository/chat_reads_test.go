@@ -153,8 +153,87 @@ func TestChatSearchAndBranchesAsModelsUseThem(t *testing.T) {
 	}
 	// origin/HEAD is no branch, and its short name is that of the remote.
 	text, err := s.ChatBranches(t.Context())
-	if lines := strings.Split(text, "\n"); err != nil || len(lines) != 2 || !strings.Contains(text, "* main ") || !strings.Contains(text, "origin/main ") {
+	if lines := strings.Split(text, "\n"); err != nil || len(lines) != 3 || !strings.HasPrefix(lines[0], "(No remote is configured") || !strings.Contains(text, "* main ") || !strings.Contains(text, "origin/main ") {
 		t.Errorf("%q %v", text, err)
+	}
+}
+
+// A branch that another worktree has is told as such, and one without an upstream
+// is not taken for one that was never pushed where nothing is known of a server.
+func TestChatBranchesTellWorktreesAndRemotes(t *testing.T) {
+	dir, beside := t.TempDir(), filepath.Join(t.TempDir(), "coupon test")
+	git := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-C", dir, "-c", "user.name=Ada", "-c", "user.email=ada@example.com"}, args...)...)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+	}
+	git("init", "-q", "-b", "main")
+	opened, err := Opener{}.Open(t.Context(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := opened.(ChatReader)
+	if text, err := s.ChatBranches(t.Context()); err != nil || text != "" {
+		t.Errorf("no branch yet: %q %v", text, err)
+	}
+	git("commit", "-q", "--allow-empty", "-m", "first\twith a tab")
+	git("update-ref", "refs/remotes/origin/main", "HEAD")
+	for _, name := range []string{"coupon", "pushed", "tracked", "stacked", "free"} {
+		git("branch", name)
+	}
+	git("branch", "-q", "--set-upstream-to=main", "stacked")
+	git("worktree", "add", "-q", beside, "coupon")
+	read := func(r ChatReader) (note string, about map[string]string) {
+		t.Helper()
+		text, err := r.ChatBranches(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		lines := strings.Split(text, "\n")
+		about = map[string]string{}
+		for _, line := range lines[1:] {
+			name, rest, _ := strings.Cut(strings.TrimPrefix(line, "* "), " ")
+			about[name] = rest
+		}
+		return lines[0], about
+	}
+	note, about := read(s)
+	if !strings.Contains(note, "No remote is configured") || strings.Contains(about["free"], "upstream") {
+		t.Errorf("without a remote: %q %q", note, about["free"])
+	}
+	for name, line := range about {
+		if held := strings.Contains(line, "checked out in the worktree "); held != (name == "coupon") {
+			t.Errorf("%s: %q", name, line)
+		}
+	}
+	if !strings.Contains(about["coupon"], "coupon test: Git does not delete it") || !strings.Contains(about["coupon"], "[merged into main]") || !strings.Contains(about["main"], "first\twith a tab") {
+		t.Errorf("%q", about)
+	}
+	// Seen from the other worktree, it is main that is taken.
+	if opened, err = (Opener{}).Open(t.Context(), beside); err != nil {
+		t.Fatal(err)
+	}
+	if _, about := read(opened.(ChatReader)); !strings.Contains(about["main"], "checked out in the worktree ") || strings.Contains(about["coupon"], "checked out") {
+		t.Errorf("from the worktree: %q", about)
+	}
+
+	git("remote", "add", "origin", "https://example.com/shop.git")
+	git("update-ref", "refs/remotes/origin/pushed", "HEAD")
+	git("update-ref", "refs/remotes/origin/tracked", "HEAD")
+	git("branch", "-q", "--set-upstream-to=origin/tracked", "tracked")
+	note, about = read(s)
+	if !strings.Contains(note, "Remotes: origin.") || !strings.Contains(note, "as last fetched") {
+		t.Errorf("with a remote: %q", note)
+	}
+	for name, want := range map[string]string{
+		"free": "[no upstream, and no branch of this name on a remote", "pushed": "[no upstream, but there is origin/pushed]",
+		"stacked": "[its upstream is a local branch", "tracked": "origin/tracked", "origin/pushed": "",
+	} {
+		if line := about[name]; line == "" || !strings.Contains(line, want) || strings.Contains(line, "upstream") != strings.Contains(want, "upstream") {
+			t.Errorf("%s: %q, not %q", name, line, want)
+		}
 	}
 }
 

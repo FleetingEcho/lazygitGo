@@ -52,7 +52,9 @@ type aiChatView struct {
 	// guide shows all that a chat can do, and tried is the question that was last
 	// taken from there, or from a new chat.
 	guide bool
-	tried string
+	// guideQuery is what the user looks for in it.
+	guideQuery string
+	tried      string
 	// steps are the runs of look-ups that the user unfolded, by their entry.
 	steps map[int]bool
 
@@ -1249,6 +1251,10 @@ func (sh *shell) aiOfferView(chat *aiChat, call aichat.Call) {
 			scope = tr("Applies to all your repositories")
 		}
 	}
+	if call.Name == aiFetchTool {
+		action = "Fetch"
+		about, scope = sh.aiFetchOffer(chat, call)
+	}
 	state := live(func() string { return chat.opened[call.ID] })
 	ui.Column().Style(s.Width(s.Fill), s.Gap(5), s.Padding(8, 10, 8, 12), cockpitRadius(2), s.BorderWidth(1), s.BorderColor(s.Palette.Accent.Alpha(0.45))).Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10)).Children(func() {
@@ -1265,7 +1271,12 @@ func (sh *shell) aiOfferView(chat *aiChat, call aichat.Call) {
 				OnClick(handler(func() { sh.openAIOffer(chat, call) }))
 		})
 		ui.DynamicOn(state, func(failure string) {
-			if failure != "" && failure != aiOpening {
+			if failure == aiFetched {
+				ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
+					ui.Icon(checkCircleIcon).Style(s.FontSize(12), s.TextColor(s.Palette.Success))
+					agentMuted(tr("Fetched from the remotes"))
+				})
+			} else if failure != "" && failure != aiOpening {
 				ui.Text(failure).Selectable().Style(smallText(1), s.TextColor(s.Palette.Warning), s.Width(s.Fill))
 			}
 		})

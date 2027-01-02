@@ -328,3 +328,39 @@ func TestAIChatDoesNotPromiseThatALocalServerKeepsIt(t *testing.T) {
 		t.Error("the chat does not say so")
 	}
 }
+
+// A model that garbles a call is asked once more by itself: nothing of that answer
+// ran, and what was read before is kept and not read again.
+func TestAIChatAsksAgainAfterAGarbledCall(t *testing.T) {
+	always := false
+	talk := newAITalk(t, func(w io.Writer, n int, body string) {
+		switch {
+		case n == 1:
+			aiUses(w, "a", "list_branches", `{}`)
+		case n == 2 || always:
+			aiUses(w, "b", "list_files", `{"folder": "sr`)
+		default:
+			aiSays(w, "Two branches.")
+		}
+	})
+	w, _ := newAIChatWindow(t, talk)
+	chat := w.put("Which branches are there?")
+	if chat.err != "" || talk.asked() != 3 || len(chat.Entries) != 4 || chat.Entries[3].Text != "Two branches." || chat.partial != "" {
+		t.Fatalf("%q, asked %d, %+v", chat.err, talk.asked(), chat.Entries)
+	}
+	if talk.body(2) != talk.body(3) || !strings.Contains(talk.body(3), "No remote is configured") {
+		t.Errorf("it is asked something else: %s", talk.body(3))
+	}
+	// Once only: then the user decides.
+	always = true
+	w.put("And now?")
+	if chat.err != tr(string(aichat.BadCall)) || talk.asked() != 5 || len(chat.Entries) != 5 {
+		t.Fatalf("%q, asked %d, %d entries", chat.err, talk.asked(), len(chat.Entries))
+	}
+	always = false
+	w.click("Try again")
+	w.until("it is answered", func() bool { return !chat.busy() })
+	if chat.err != "" || talk.asked() != 6 {
+		t.Errorf("%q, asked %d", chat.err, talk.asked())
+	}
+}

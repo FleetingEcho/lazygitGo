@@ -321,28 +321,98 @@ const chatBranchesMost = 200
 
 func (s *gitSession) ChatBranches(ctx context.Context) (string, error) {
 	output, err := s.chatGit(ctx, "for-each-ref", "--sort=-committerdate", "--count="+strconv.Itoa(chatBranchesMost+1),
-		"--format=%(if)%(symref)%(then)%(else)%(refname)%09%(if)%(HEAD)%(then)* %(end)%(refname:short) %(objectname:short) %(committerdate:short) %(upstream:short) %(upstream:track) %(contents:subject)%(end)",
+		"--format=%(if)%(symref)%(then)%(else)%(refname)%09%(upstream)%09%(if)%(HEAD)%(then)* %(end)%(refname:short) %(objectname:short) %(committerdate:short) %(upstream:short) %(upstream:track) %(contents:subject)%(end)",
 		"refs/heads", "refs/remotes")
 	if err != nil {
 		return "", err
 	}
+	listed, err := s.chatGit(ctx, "remote")
+	if err != nil {
+		return "", err
+	}
+	remotes := strings.Fields(listed)
+	worktrees, err := s.chatWorktrees(ctx)
 	merged := s.chatMerged(ctx)
-	var lines []string
+	lines := []string{"(" + chatRemotesNote(remotes) + ")"}
+	if err != nil {
+		lines = append(lines, "(Which branches other worktrees have checked out could not be read: do not say that one can be deleted.)")
+	}
+	notes := len(lines)
+	// All of them: the list may be cut before the one of the same name.
+	refs, err := s.chatGit(ctx, "for-each-ref", "--format=%(refname)", "refs/remotes")
+	if err != nil {
+		return "", err
+	}
+	known := map[string]bool{}
+	for _, ref := range strings.Fields(refs) {
+		known[ref] = true
+	}
 	for _, line := range strings.Split(output, "\n") {
-		ref, about, found := strings.Cut(line, "\t")
-		if !found {
+		parts := strings.SplitN(line, "\t", 3)
+		if len(parts) < 3 {
 			continue // What only points to another, as origin/HEAD does, is no branch.
+		}
+		ref, upstream, about := parts[0], parts[1], parts[2]
+		if name, local := strings.CutPrefix(ref, "refs/heads/"); local {
+			about += chatUpstreamNote(name, upstream, remotes, known)
+			if path := worktrees[ref]; path != "" && !strings.HasPrefix(about, "* ") {
+				about += " [checked out in the worktree " + path + ": Git does not delete it while it is]"
+			}
 		}
 		if where := merged[ref]; where != "" {
 			about += " [merged into " + where + "]"
 		}
-		if len(lines) == chatBranchesMost {
+		if len(lines)-notes == chatBranchesMost {
 			lines = append(lines, fmt.Sprintf("(Only the %d used last are listed: there are more.)", chatBranchesMost))
 			break
 		}
 		lines = append(lines, about)
 	}
+	if len(lines) == notes {
+		return "", nil
+	}
 	return strings.Join(lines, "\n"), nil
+}
+
+// chatRemotesNote says what the branches of a server that are listed are worth.
+func chatRemotesNote(remotes []string) string {
+	if len(remotes) == 0 {
+		return "No remote is configured: there is nowhere to push to, and whether a branch was ever pushed cannot be told. A branch such as origin/main is only what was left of an earlier one."
+	}
+	return "Remotes: " + strings.Join(remotes, ", ") + ". Their branches are as last fetched, and may have changed since."
+}
+
+// chatUpstreamNote says of a local branch what its line leaves open about the server.
+func chatUpstreamNote(name, upstream string, remotes []string, known map[string]bool) string {
+	switch {
+	case strings.HasPrefix(upstream, "refs/heads/"):
+		return " [its upstream is a local branch: this says nothing of a server]"
+	case upstream != "" || len(remotes) == 0:
+		return ""
+	}
+	for _, remote := range remotes {
+		if known["refs/remotes/"+remote+"/"+name] {
+			return " [no upstream, but there is " + remote + "/" + name + "]"
+		}
+	}
+	return " [no upstream, and no branch of this name on a remote as last fetched]"
+}
+
+// chatWorktrees are the folders in which branches are checked out, by their refs.
+func (s *gitSession) chatWorktrees(ctx context.Context) (map[string]string, error) {
+	output, err := s.chatGit(ctx, "worktree", "list", "--porcelain")
+	if err != nil {
+		return nil, err
+	}
+	folders, folder := map[string]string{}, ""
+	for _, line := range strings.Split(output, "\n") {
+		if path, found := strings.CutPrefix(line, "worktree "); found {
+			folder = path
+		} else if ref, found := strings.CutPrefix(line, "branch "); found {
+			folders[ref] = folder
+		}
+	}
+	return folders, nil
 }
 
 // chatMerged says for the branches whose commits the main branch all has which
