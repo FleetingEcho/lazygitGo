@@ -150,6 +150,23 @@ func TestAgentsHaveTheToolsThatAreTicked(t *testing.T) {
 		t.Error("the switch in Settings still says that agents see the selection")
 	}
 
+	// The recommended ones are a click away, and leave what the user lets be read.
+	tick("Fill in")
+	wire.changed()
+	if a.agentPartsAsRecommended() || !w.tt.HasText("The agent's model gets Git commands and their output, without passwords and keys.") {
+		t.Error("the dialog takes this for the recommended, or does not say what is read")
+	}
+	if err := w.tt.ScrollIntoView("Use the recommended"); err != nil {
+		t.Fatal(err)
+	}
+	w.screenshot("parts-other")
+	w.click("Use the recommended")
+	wire.changed()
+	w.until("the recommended ones", func() bool { return len(wire.toolsNow()) == 35 })
+	if w.sees("Use the recommended") || !a.settings.AgentLogs || a.settings.AgentSelection {
+		t.Errorf("command log %v, selection %v, or the button stays", a.settings.AgentLogs, a.settings.AgentSelection)
+	}
+
 	// What goes on in a part that closes ends.
 	tick("Ask and review")
 	wire.changed()

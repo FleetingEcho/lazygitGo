@@ -14,19 +14,22 @@ type agentToolGroup struct {
 	// say is what the user could tell an agent.
 	say  string
 	icon *ui.SVG
+	// leave says what the agent's model gets to read with it, for a part that
+	// needs the user's leave (agentPartLeave).
+	leave string
 }
 
 var agentToolGroups = []agentToolGroup{
-	{agentGroupShow, "Open and show", "Goes straight to a commit, a comparison or a pull request", "Open this project in lazygitGo", eyeIcon},
-	{agentGroupFind, "Pull requests, issues and CI", "Reads discussions, finds out why checks fail and waits for them", "Why did CI fail?", pullRequestIcon},
-	{agentGroupWorkbench, "All your repositories", "Finds which repository has a branch, and your latest commits", "Which repository did I last commit in?", workbenchIcon},
-	{agentGroupPrepare, "Fill in", "Puts text into the form, and you send it", "Write the commit message for me", editIcon},
-	{agentGroupAsk, "Ask and review", "Asks you to choose, or to approve its changes", "Let me see the changes before you go on", discussionIcon},
-	{agentGroupGuard, "Safeguards", "Tries your hooks and keeps a point to go back to", "Save a checkpoint before you start", hookIcon},
-	{agentGroupLogs, "Troubleshooting", "Errors the app showed and the commands it ran", "Why did my last push fail?", logIcon},
-	{agentGroupApp, "Control the app", "Changes settings and lists your open repositories", "Turn on word wrap in the editor", settingsIcon},
-	{agentPartSelection, "What you have selected", "The page, commit, file and lines you have chosen, with the code", "Explain the lines I selected", fileCodeIcon},
-	{agentGroupTasks, "Long work", "Follows what takes a while, and stops it", "How far is it?", historyIcon},
+	{agentGroupShow, "Open and show", "Goes straight to a commit, a comparison or a pull request", "Open this project in lazygitGo", eyeIcon, ""},
+	{agentGroupFind, "Pull requests, issues and CI", "Reads discussions, finds out why checks fail and waits for them", "Why did CI fail?", pullRequestIcon, ""},
+	{agentGroupWorkbench, "All your repositories", "Finds which repository has a branch, and your latest commits", "Which repository did I last commit in?", workbenchIcon, "The agent's model gets names, folders, branches, uncommitted file counts, and commit subjects and authors of all your repositories, but no code."},
+	{agentGroupPrepare, "Fill in", "Puts text into the form, and you send it", "Write the commit message for me", editIcon, ""},
+	{agentGroupAsk, "Ask and review", "Asks you to choose, or to approve its changes", "Let me see the changes before you go on", discussionIcon, ""},
+	{agentGroupGuard, "Safeguards", "Tries your hooks and keeps a point to go back to", "Save a checkpoint before you start", hookIcon, ""},
+	{agentGroupLogs, "Troubleshooting", "Errors the app showed and the commands it ran", "Why did my last push fail?", logIcon, "The agent's model gets Git commands and their output, without passwords and keys."},
+	{agentGroupApp, "Control the app", "Changes settings and lists your open repositories", "Turn on word wrap in the editor", settingsIcon, ""},
+	{agentPartSelection, "What you have selected", "Knows what you mean by “this”", "Explain the lines I selected", fileCodeIcon, "The agent's model gets the page, commit, file and lines you have chosen, with the code."},
+	{agentGroupTasks, "Long work", "Follows what takes a while, and stops it", "How far is it?", historyIcon, ""},
 }
 
 var agentToolWords = map[string]string{

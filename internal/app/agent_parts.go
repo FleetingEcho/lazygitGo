@@ -109,6 +109,28 @@ func (a *app) setAgentPermission(leave *bool, part string, on bool) {
 	a.stopAgentPart(part, on)
 }
 
+// agentPartsAsRecommended says that agents have the common tools. Whether they see
+// the selection is the user's alone to say.
+func (a *app) agentPartsAsRecommended() bool {
+	return !slices.ContainsFunc(agentParts, func(part string) bool {
+		return part != agentPartSelection && a.agentPartTicked(part) != slices.Contains(agentGroupsCommon, part)
+	})
+}
+
+// recommendAgentParts goes back to the common tools. What the AI chats may read
+// stays as it is too.
+func (a *app) recommendAgentParts() {
+	selection := a.agentPartTicked(agentPartSelection)
+	for _, part := range agentParts {
+		if on := slices.Contains(agentGroupsCommon, part); part != agentPartSelection && on != a.agentPartTicked(part) {
+			a.tickAgentPart(part, on)
+		}
+	}
+	if selection != a.agentPartTicked(agentPartSelection) {
+		a.tickAgentPart(agentPartSelection, selection)
+	}
+}
+
 func (a *app) stopAgentPart(part string, on bool) {
 	if sh := a.shell(); sh != nil && !on {
 		sh.agents.stopThose(func(t *agentTask) bool {
@@ -228,8 +250,14 @@ func followAgentTools(server *mcpserver.Server, data string, usual []string) {
 // agentToolsHead says what ticking does, and what the ticked tools cost.
 func (a *app) agentToolsHead() {
 	ui.Column().Style(s.Width(s.Fill), s.Gap(3), s.NoShrink(true)).Children(func() {
-		ui.Text(tr("Tick what agents may use")).Style(s.FontWeight(s.Bold))
-		agentMuted(tr("What is not ticked they neither see nor can call. It counts at once; an agent that does not notice needs a restart."))
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10), s.MinHeight(26)).Children(func() {
+			ui.Text(tr("Tick what agents may use")).Style(s.FontWeight(s.Bold), s.Grow(1), s.MinWidth(0))
+			ui.Show(liveBool(func() bool { return !a.agentPartsAsRecommended() }), func() {
+				navButton(tr("Use the recommended")).Tooltip(tr("Ticks opening pages, pull requests and CI, and asking you, and no more. What you have selected stays as it is.")).
+					OnClick(handler(a.recommendAgentParts))
+			})
+		})
+		agentMuted(tr("What is not ticked agents cannot call, from that moment on. Claude Code, OpenCode and Pi find newly ticked tools by themselves; Codex needs a restart, and others may too."))
 		ui.DynamicOn(live(func() string {
 			open := a.agentToolsOpen()
 			return trf("%d of %d tools, about %s tokens of the model's room", len(open), len(agentToolWords), aiCount(agentToolsRoom(open)))
@@ -245,12 +273,18 @@ func (a *app) agentPartBox(group agentToolGroup, label string) {
 	}
 	box := recordedInput(ui.Checkbox(bindFunc(func() bool { return a.agentPartTicked(group.group) }, func(on bool) { a.tickAgentPart(group.group, on) }), label)).
 		Label(trf("Agents may use: %s", tr(group.title))).Style(s.NoShrink(true))
-	switch group.group {
-	case agentGroupLogs:
-		box.Tooltip(tr("The Git commands lazygitGo ran and their output, without passwords and keys"))
-	case agentGroupWorkbench:
-		box.Tooltip(tr("Names, folders and branches of all repositories there, how many files are uncommitted, and the subjects and authors of commits, but no code. The model they use gets this."))
-	case agentPartSelection:
-		box.Tooltip(tr("The page, commit, file and lines you have chosen, with the code"))
+	if group.leave != "" {
+		box.Tooltip(tr(group.leave))
 	}
+}
+
+// agentLeaveNote says what a part lets an agent read, before it is ticked.
+func agentLeaveNote(group agentToolGroup) {
+	if group.leave == "" {
+		return
+	}
+	ui.Row().Style(s.Width(s.Fill), s.Gap(6), s.Align(s.Start)).Children(func() {
+		ui.Icon(eyeIcon).Style(s.FontSize(12), s.TextColor(s.Palette.Warning), s.NoShrink(true), s.Margin(2, 0, 0))
+		agentMuted(tr(group.leave)).Style(s.Grow(1), s.MinWidth(0))
+	})
 }

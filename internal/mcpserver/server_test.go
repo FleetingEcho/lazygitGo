@@ -178,7 +178,10 @@ func TestToolsComeAndGo(t *testing.T) {
 	if told := ask(`{"jsonrpc":"2.0","id":1,"method":"initialize"}`); !strings.Contains(told, `"listChanged":true`) {
 		t.Error(told)
 	}
-	if told := ask(`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"sometimes"}}`); !strings.Contains(told, "there is no tool") {
+	if told := ask(`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"sometimes"}}`); !strings.Contains(told, "turned off the tool sometimes") {
+		t.Error(told)
+	}
+	if told := ask(`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"never"}}`); !strings.Contains(told, "there is no tool never") {
 		t.Error(told)
 	}
 	_, _ = io.WriteString(to, `{"jsonrpc":"2.0","method":"notifications/initialized"}`+"\n")

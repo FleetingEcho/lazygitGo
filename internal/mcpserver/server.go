@@ -279,6 +279,11 @@ func (c *connection) answer(ctx context.Context, line []byte, running *sync.Wait
 		}
 		if json.Unmarshal(ask.Params, &call) != nil ||
 			!slices.ContainsFunc(c.tools(), func(tool Tool) bool { return tool.Name == call.Name }) {
+			// Some clients list the tools once and go on calling one that is closed.
+			if slices.ContainsFunc(c.Tools, func(tool Tool) bool { return tool.Name == call.Name }) {
+				fail(ask.ID, codeParams, "the user has turned off the tool "+call.Name+"; do without it")
+				return
+			}
 			fail(ask.ID, codeParams, "there is no tool "+call.Name)
 			return
 		}

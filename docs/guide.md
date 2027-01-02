@@ -435,13 +435,18 @@ and shows you the steps to add it yourself. What the file had before it was put 
 kept as a copy too, and a file that another program is just writing to is left alone, as
 is one it cannot read.
 
-What is ticked under **Tools** counts for all agents. They neither see nor can call the
-rest, and what they have under way in a part ends when you untick it. A change counts at
-once. Most agents notice; one that still lists the old tools needs a restart. Fewer tools
-leave the model more room, and the page says about how much they take. **Troubleshooting**,
-**All your repositories** and **What you have selected** also turn on the matching switch
-in **Settings → Terminal**. Until you tick or untick something, each agent keeps the tools
-it was added with. A new one can show pages, read pull requests, issues and CI, and ask you.
+What is ticked under **Tools** counts for all agents. They cannot call the rest, and what
+they have under way in a part ends when you untick it. Claude Code, OpenCode and Pi find
+newly ticked tools by themselves. Codex reads the list only when it starts, so restart it
+to give it more; other agents may need that too. Claude Code and Codex can go on listing a
+tool that you unticked until they start again, but calling it is refused.
+
+Fewer tools leave the model more room, and the page says about how much they take. **Use
+the recommended** goes back to showing pages, pull requests and CI, and asking you.
+**Troubleshooting**, **All your repositories** and **What you have selected** say on their
+cards what the agent's model gets to read, and also turn on the matching switch in
+**Settings → Terminal**. Until you tick or untick something, each agent keeps the tools it
+was added with. A new one can show pages, read pull requests, issues and CI, and ask you.
 
 You can then ask the agent, for example, to:
 

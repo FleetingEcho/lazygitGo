@@ -22,6 +22,9 @@ It never commits, pushes, merges or sends anything for you. The `prepare_*` tool
 | You would have to guess which commit, file or lines they mean | `request_selection` |
 | "Which repository has this branch?", "Where did I last commit?" | `search_workbench`, `list_recent_commits`: they cover all of the user's repositories |
 | You finished changing code | `ask_user_review`, then `prepare_commit` |
+| You found several things in a review, or explain a larger change | `start_tour`: one stop for each, with the file, the line and what you think |
+| A remark belongs to certain lines and should stay there | `add_annotation` |
+| The user says they left notes, or asked for changes in a review | `list_annotations`, then `resolve_annotation` for each one you dealt with |
 | You need a decision | `ask_user`, after showing what it is about |
 | A pull request has comments to answer | `get_change_request` |
 | CI failed | `get_check_log`; it starts at the errors |
@@ -37,6 +40,12 @@ It never commits, pushes, merges or sends anything for you. The `prepare_*` tool
 1. Call `ask_user_review`. The user reads the diff and may leave notes on lines.
 2. If they ask for changes, make them and ask again. An approval counts for what they saw: if the answer says `outdated`, ask again.
 3. Call `prepare_commit` with the message. The user commits. Without that tool, give them the message to copy.
+
+## When you review code
+
+1. Judge the change with your own tools first.
+2. Show what you found with `start_tour`, the most important first. For a single finding, `show_changes` or `show_commit` at its line is enough.
+3. Leave `add_annotation` only for what should outlast the talk. The notes stay on the user's computer and change no file.
 
 ## When CI fails
 
