@@ -356,7 +356,7 @@ func agentSelectionAction(c *agentCall) (any, error) {
 // selectedNow is what is chosen on the page. code has it include the lines.
 func (a *app) selectedNow(address string, code bool) selectedNow {
 	result := selectedNow{Repository: address, Note: "What is chosen on the page now; the user may have chosen it a while ago."}
-	result.Page, result.Branch = workspaceSectionIDs[a.workspaceTab], a.snapshot.Branch
+	result.Page, result.Branch = agentSectionName(a.workspaceTab), a.snapshot.Branch
 	commitAt := func(commits []repository.Commit, at int) {
 		if at >= 0 && at < len(commits) {
 			result.Commit, result.Subject = commits[at].Hash, shorten(commits[at].Subject, 200)

@@ -77,8 +77,13 @@ type changesDiffTarget struct {
 // changesTargetShown says that state is the diff the line asked for is in.
 func (a *app) changesTargetShown(state *editor.DiffState) bool {
 	target := a.changesDiffTarget
-	return target != nil && state == a.diffState && !a.diffLoading && a.workspaceTab == sectionChanges &&
-		a.selectedFile >= 0 && a.selectedFile < len(a.changeRows) && a.changeRows[a.selectedFile].isFile() && a.changeRows[a.selectedFile].file.Path == target.path
+	if target == nil || state != a.diffState || a.diffLoading || a.workspaceTab != sectionChanges ||
+		a.selectedFile < 0 || a.selectedFile >= len(a.changeRows) || !a.changeRows[a.selectedFile].isFile() {
+		return false
+	}
+	// The diff of the file's other side stays until the one asked for is read.
+	row := a.changeRows[a.selectedFile]
+	return row.file.Path == target.path && a.diffKey == row.diffFile().Path+"\x00"+row.sideKey()
 }
 
 func codeBlameAvailable(document *codeDocument) bool {

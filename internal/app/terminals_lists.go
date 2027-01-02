@@ -229,7 +229,7 @@ func (a *app) terminalPaneName(session *terminalSessionState) string {
 // front, what it works on.
 func (a *app) terminalTabName(group uint64, session *terminalSessionState) string {
 	if kind := a.terminalKind(session); kind.Name != "" && a.term.groupNames[group] == "" {
-		if title := agentTitle(terminalReportedTitle(session)); title != "" {
+		if title := agentSessionTitle(session); title != "" {
 			return title
 		}
 		return kind.Name
@@ -240,7 +240,7 @@ func (a *app) terminalTabName(group uint64, session *terminalSessionState) strin
 func (a *app) terminalTabDetail(group uint64, session *terminalSessionState) string {
 	title := terminalReportedTitle(session)
 	if a.terminalKind(session).ID != "" {
-		title = agentTitle(title)
+		title = agentSessionTitle(session)
 	}
 	if title != a.terminalTabName(group, session) {
 		return title

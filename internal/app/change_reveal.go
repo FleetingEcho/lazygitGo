@@ -79,15 +79,21 @@ func (a *app) scrollToMovedChange() {
 // showChangedFile goes to a file of the Changes page: the folders around it are
 // opened, and a search or a filter that leaves it out is cleared.
 func (a *app) showChangedFile(name string) {
+	a.showChangedFileOn(name, false)
+}
+
+// showChangedFileOn goes to its staged or its unstaged changes, or to the others
+// where it has none of these.
+func (a *app) showChangedFileOn(name string, staged bool) {
 	a.setWorkspaceTab(sectionChanges)
 	at := slices.IndexFunc(a.snapshot.Files, func(f repository.File) bool { return f.Path == name })
 	if at < 0 {
 		return
 	}
 	file := a.snapshot.Files[at]
-	if !a.revealChangeRow(file, file.Staged && !file.Unstaged) {
+	if !a.revealChangeRow(file, staged) {
 		a.fileSearch = ""
 		a.clearChangesFileFilters()
-		a.revealChangeRow(file, file.Staged && !file.Unstaged)
+		a.revealChangeRow(file, staged)
 	}
 }

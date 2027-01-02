@@ -65,7 +65,7 @@ func TestAgentSeesTheSelectionOnlyWhenAllowed(t *testing.T) {
 	w.s.currentSettings().AgentSelection = true
 	w.want(w.ask(w.bridge, "show_file", `{"file":"one.txt","line":2}`), agentDone, "")
 	result := w.want(w.ask(w.bridge, "get_selection", `{}`), agentDone, "")
-	if result["file"] != "one.txt" || result["page"] != "code" || result["repository"] != w.root {
+	if result["file"] != "one.txt" || result["page"] != "editor" || result["repository"] != w.root {
 		t.Errorf("selection: %v", result)
 	}
 }

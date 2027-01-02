@@ -133,3 +133,64 @@ func TestAgentPathsStayInside(t *testing.T) {
 		}
 	}
 }
+
+// A file can have changes that the next commit has and others that it has not:
+// an agent says which of them the user is to see.
+func TestAgentShowsTheSideOfAChangeItNames(t *testing.T) {
+	w := newAgentWindow(t)
+	a := w.s.activeApp()
+	w.until("a quiet repository", func() bool { return !a.refreshBusy && !a.repositoryDetailsLoading })
+	write := func(name, text string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(w.root, name), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("one.txt", "one\nstaged text\n")
+	agentGit(t, w.root, "add", "one.txt")
+	write("one.txt", "one\nlater text\n")
+	write("two.txt", "only later\n")
+	show := func(arguments, side, other, text string) {
+		t.Helper()
+		result := w.want(w.ask(w.bridge, "show_changes", arguments), agentDone, "")
+		if got, _ := result["also_changed"].(string); result["side"] != side || got != other || result["file"] != "one.txt" {
+			t.Errorf("%s: %v", arguments, result)
+		}
+		w.until(arguments, func() bool {
+			w.settle()
+			return a.cancelDiff == nil && a.changeRows[a.selectedFile].sideKey() == side && strings.Contains(a.diffPatch, "+"+text)
+		})
+		w.until("the line to be gone to", func() bool { w.settle(); return a.changesDiffTarget == nil })
+	}
+	show(`{"file":"one.txt"}`, "unstaged", "staged", "later text")
+	show(`{"file":"one.txt","side":"staged","line":2}`, "staged", "unstaged", "staged text")
+	show(`{"file":"one.txt","side":"unstaged","line":2}`, "unstaged", "staged", "later text")
+	// Without a file it is the first one there.
+	show(`{"side":"staged"}`, "staged", "unstaged", "staged text")
+
+	w.want(w.ask(w.bridge, "show_changes", `{"file":"two.txt","side":"staged"}`), agentFailed, "target_not_found")
+	w.want(w.ask(w.bridge, "show_changes", `{"side":"both"}`), agentFailed, "invalid_params")
+	agentGit(t, w.root, "reset", "-q")
+	w.want(w.ask(w.bridge, "show_changes", `{"side":"staged"}`), agentFailed, "target_not_found")
+	if result := w.want(w.ask(w.bridge, "show_changes", `{}`), agentDone, ""); result["side"] != nil {
+		t.Errorf("%v", result)
+	}
+}
+
+func TestAPageHasOneNameForAgents(t *testing.T) {
+	pages := agentPageNames()
+	for section, id := range workspaceSectionIDs {
+		name := agentSectionName(section)
+		if strings.Contains(name, "-") || agentSectionNamed(name) != section || agentSectionNamed(id) != section {
+			t.Errorf("%s is called %s", id, name)
+		}
+		for _, page := range agentPages {
+			if page.part == "" && page.section == section && page.open == nil && page.id != name {
+				t.Errorf("show_page calls %s %s", name, page.id)
+			}
+		}
+	}
+	if agentSectionNamed("nowhere") != -1 || agentSectionNamed("") != -1 || len(pages) == 0 {
+		t.Error("it finds a page of no name")
+	}
+}

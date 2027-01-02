@@ -16,7 +16,7 @@ const aiPanelTool = "switch_folder_panel"
 func aiPanelPages() []string {
 	pages := make([]string, 0, len(cardSections))
 	for _, section := range cardSections {
-		pages = append(pages, workspaceSectionIDs[section])
+		pages = append(pages, agentSectionName(section))
 	}
 	return pages
 }
@@ -27,7 +27,7 @@ func aiPanelAction() agentAction {
 		help: "Have the panel beside the terminals show any repository, on any page, or follow the terminals again. It opens the panel, and the terminals go on. Use it whenever the user is on the Terminals page and asks to open, show or switch to a repository or page, unless they want a tab. From elsewhere, where they ask for the panel, it goes to that page. Also for a repository that was never opened, by its path or by its name if it is beside others; it is then among the recent ones.",
 		input: agentInput(nil, map[string]any{
 			"repository":       agentText("Its name or full path. The one in the panel if left out."),
-			"page":             map[string]any{"type": "string", "enum": aiPanelPages(), "description": "code is the editor."},
+			"page":             map[string]any{"type": "string", "enum": aiPanelPages()},
 			"follow_terminals": map[string]any{"type": "boolean", "description": "Show the folder of the terminal in use again, and change with it. Not with repository."},
 		}),
 	}
@@ -99,7 +99,7 @@ func switchFolderPanelAction(c *agentCall) (any, error) {
 		return nil, err
 	}
 	name := strings.TrimSpace(args.Repository)
-	section := slices.Index(workspaceSectionIDs, args.Page)
+	section := agentSectionNamed(args.Page)
 	switch {
 	case name == "" && args.Page == "" && !args.Follow, name != "" && args.Follow:
 		return nil, agentFail("invalid_params", "give a repository, a page, or follow_terminals without a repository")
@@ -136,7 +136,7 @@ func switchFolderPanelAction(c *agentCall) (any, error) {
 		}
 		// The user is writing in the chat.
 		card.takeFocus = false
-		result.Repository, result.Branch, result.Page = t.path(), a.snapshot.Branch, workspaceSectionIDs[cardTabOf(a.workspaceTab)]
+		result.Repository, result.Branch, result.Page = t.path(), a.snapshot.Branch, agentSectionName(cardTabOf(a.workspaceTab))
 		if result.Follows = card.pinned == nil; result.Follows {
 			result.Note = "The panel beside the terminals shows it now, and changes with the terminal in use."
 		}

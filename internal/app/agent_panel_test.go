@@ -295,6 +295,16 @@ func TestAgentTurnsTheFolderPanel(t *testing.T) {
 	if result := turn(`{}`); result["open"] != true || result["repository"] != w.root {
 		t.Errorf("%v", result)
 	}
+	// A page has one name wherever it is told, and the old ones are still taken.
+	for _, name := range []string{"editor", "code"} {
+		if result := turn(fmt.Sprintf(`{"page":%q}`, name)); result["page"] != "editor" || card.app.workspaceTab != sectionCode {
+			t.Errorf("%s: %v", name, result)
+		}
+	}
+	shown := w.want(w.follow(w.ask(inside, "show_file", `{"file":"one.txt"}`)), agentDone, "")
+	if panel, _ := w.want(w.ask(inside, agentTerminalsTool, `{}`), agentDone, "")["panel"].(map[string]any); shown["page"] != "editor" || panel["page"] != shown["page"] {
+		t.Errorf("show_file says %v, list_terminals %v", shown["page"], panel["page"])
+	}
 	for _, arguments := range []string{`{"page":"overview"}`, `{"open":false,"page":"graph"}`, `{"follow_terminals":true,"repo":"/x"}`} {
 		w.want(w.ask(inside, aiPanelTool, arguments), agentFailed, "invalid_params")
 	}

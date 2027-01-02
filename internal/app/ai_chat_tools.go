@@ -626,8 +626,8 @@ func aiAbout(call aichat.Call) string {
 		return agentPageTitle(args.Page)
 	case call.Name == aiPanelTool:
 		page := ""
-		if args.Page != "" {
-			page = agentPageTitle(args.Page)
+		if section := agentSectionNamed(args.Page); section >= 0 {
+			page = tr(workspaceSections[section])
 		}
 		if place := aiPlace(call); place != "" {
 			return joinWords(repoName(place), page)

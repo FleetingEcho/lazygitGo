@@ -324,7 +324,7 @@ func (s *shell) agentPanelNow() agentPanel {
 	now := agentPanel{Open: card.open && !card.closing && s.activeTab().isTerminals(), Follows: card.pinned == nil}
 	if a := card.app; now.Open && a != nil {
 		if t := card.tabOf(a); t != nil {
-			now.Repository, now.Branch, now.Page = t.path(), a.snapshot.Branch, workspaceSectionIDs[cardTabOf(a.workspaceTab)]
+			now.Repository, now.Branch, now.Page = t.path(), a.snapshot.Branch, agentSectionName(cardTabOf(a.workspaceTab))
 			now.owner = a.openedMainWorktreePath()
 		}
 	}
@@ -348,7 +348,7 @@ func switchPanelAction(c *agentCall) (any, error) {
 	if err := c.read(&args); err != nil {
 		return nil, err
 	}
-	section := slices.Index(workspaceSectionIDs, args.Page)
+	section := agentSectionNamed(args.Page)
 	closes := args.Open != nil && !*args.Open
 	switch {
 	case args.Page != "" && !slices.Contains(cardSections, section):

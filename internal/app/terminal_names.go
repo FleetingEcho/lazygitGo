@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"runtime"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -128,6 +129,28 @@ func titleWithoutFolder(title, folder string) string {
 		return ""
 	}
 	return title
+}
+
+// shellWroteTitle says a title is the one a shell gives a command, as fish does:
+// how the command begins, and the folder. It says nothing of an agent's work.
+func shellWroteTitle(title, folder string) bool {
+	rest := titleWithoutFolder(title, folder)
+	return rest != title && utf8.RuneCountInString(fishHost.ReplaceAllString(rest, "")) <= fishCommandMost
+}
+
+// fishCommandMost is how much fish tells of a command, and fishHost the computer
+// that it puts first over SSH.
+const fishCommandMost = 20
+
+var fishHost = regexp.MustCompile(`^\[[^\]]{1,10}\] ?`)
+
+// agentSessionTitle is what the agent in a shell calls its work, or "".
+func agentSessionTitle(session *terminalSessionState) string {
+	title := terminalReportedTitle(session)
+	if shellWroteTitle(title, terminalFolder(session)) {
+		return ""
+	}
+	return agentTitle(title)
 }
 
 // namesFolder says a text is the folder, also with the names before the last

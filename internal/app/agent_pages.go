@@ -24,6 +24,37 @@ type shownPage struct {
 	Line       int    `json:"line,omitempty"`
 	Entries    *int   `json:"entries,omitempty"`
 	More       bool   `json:"more,omitempty"`
+	// Side is the list of changes that the file is shown from, and Other the one
+	// that has more of its changes.
+	Side  string `json:"side,omitempty"`
+	Other string `json:"also_changed,omitempty"`
+}
+
+const agentStaged, agentUnstaged = "staged", "unstaged"
+
+// agentSectionName is a page of the repository as all tools call it. The names of
+// the settings differ, and are still taken from callers that know them.
+func agentSectionName(section int) string {
+	switch section {
+	case sectionCode:
+		return "editor"
+	case sectionTerminal:
+		return "terminal"
+	}
+	return strings.ReplaceAll(workspaceSectionIDs[section], "-", "_")
+}
+
+// agentSectionNamed is the page of a name, or -1.
+func agentSectionNamed(name string) int {
+	if section := slices.Index(workspaceSectionIDs, name); section >= 0 {
+		return section
+	}
+	for section := range workspaceSectionIDs {
+		if agentSectionName(section) == name {
+			return section
+		}
+	}
+	return -1
 }
 
 // agentPath is a file of the repository as Git names it, or an error for one that
@@ -127,14 +158,17 @@ func showCommitAction(c *agentCall) (any, error) {
 func showChangesAction(c *agentCall) (any, error) {
 	var args struct {
 		agentWhere
-		File, Note, Repo string
-		Line             int
+		File, Note, Repo, Side string
+		Line                   int
 	}
 	if err := c.read(&args); err != nil {
 		return nil, err
 	}
-	if args.Line < 0 || args.Line > 0 && args.File == "" {
+	switch {
+	case args.Line < 0 || args.Line > 0 && args.File == "":
 		return nil, agentFail("invalid_params", "line counts from 1 and needs a file")
+	case args.Side != "" && args.Side != agentStaged && args.Side != agentUnstaged:
+		return nil, agentFail("invalid_params", "side must be %s or %s", agentStaged, agentUnstaged)
 	}
 	result := shownPage{Page: "changes", Line: args.Line}
 	_, root, err := c.show(args.Repo, agentPage{
@@ -145,17 +179,44 @@ func showChangesAction(c *agentCall) (any, error) {
 			}
 			count := len(a.snapshot.Files)
 			result.Entries = &count
-			if result.File == "" {
+			if result.File == "" && args.Side == "" {
 				a.setWorkspaceTab(sectionChanges)
 				return nil
 			}
-			if !slices.ContainsFunc(a.snapshot.Files, func(f repository.File) bool { return f.Path == result.File }) {
+			on := func(f repository.File, side string) bool {
+				return side == "" || !f.HasMergeConflicts && (side == agentStaged && f.Staged || side == agentUnstaged && f.Unstaged)
+			}
+			at := slices.IndexFunc(a.snapshot.Files, func(f repository.File) bool {
+				return f.Path == result.File || result.File == "" && on(f, args.Side)
+			})
+			switch {
+			case at < 0 && result.File == "":
+				return agentFail("target_not_found", "nothing is %s%s", args.Side, c.asRead())
+			case at < 0:
 				return agentFail("target_not_found", "%q has no uncommitted changes%s", result.File, c.asRead())
+			case !on(a.snapshot.Files[at], args.Side):
+				return agentFail("target_not_found", "%q has no %s changes, but others%s", result.File, args.Side, c.asRead())
+			}
+			file := a.snapshot.Files[at]
+			result.File = file.Path
+			if !file.HasMergeConflicts {
+				if result.Side = args.Side; result.Side == "" {
+					result.Side = agentUnstaged
+					if !file.Unstaged {
+						result.Side = agentStaged
+					}
+				}
+				if file.Staged && file.Unstaged {
+					result.Other = agentStaged
+					if result.Side == agentStaged {
+						result.Other = agentUnstaged
+					}
+				}
 			}
 			if args.Line > 0 {
 				a.changesDiffTarget = &changesDiffTarget{path: result.File, line: args.Line}
 			}
-			a.showChangedFile(result.File)
+			a.showChangedFileOn(result.File, result.Side == agentStaged)
 			return nil
 		},
 	})

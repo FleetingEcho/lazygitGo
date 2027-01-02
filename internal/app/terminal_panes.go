@@ -248,7 +248,7 @@ func (a *app) terminalPaneDetail(session *terminalSessionState) string {
 	folder := terminalFolder(session)
 	title := terminalReportedTitle(session)
 	if a.terminalKind(session).ID != "" {
-		title = agentTitle(title)
+		title = agentSessionTitle(session)
 	}
 	title = titleWithoutFolder(title, folder)
 	if title != "" && title != a.terminalPaneName(session) {

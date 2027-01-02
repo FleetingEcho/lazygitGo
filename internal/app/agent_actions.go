@@ -152,9 +152,10 @@ func agentActions() []agentAction {
 		},
 		{
 			name: "show_changes", group: agentGroupShow, limit: agentShowLimit, run: showChangesAction,
-			help: "Open the uncommitted changes for the user, at a file and line if given.",
+			help: "Open the uncommitted changes for the user, at a file, side and line if given.",
 			input: agentInput(nil, map[string]any{
-				"file": agentText(agentFileHelp), "line": agentLine("As the file is now."),
+				"file": agentText(agentFileHelp), "line": agentLine("Counted on that side."),
+				"side":  map[string]any{"type": "string", "enum": []string{agentStaged, agentUnstaged}},
 				"where": agentWhereInput(), "note": agentText(agentNoteHelp), "repo": agentText(agentRepoHelp),
 			}),
 		},

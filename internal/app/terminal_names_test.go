@@ -192,3 +192,25 @@ func TestAgentTitleLeavesOutItsQuestion(t *testing.T) {
 		}
 	}
 }
+
+// fish calls a terminal after the command and the folder until the program in it
+// sets a title, which says nothing of what an agent works on.
+func TestAgentTitleLeavesOutWhatTheShellWrote(t *testing.T) {
+	for title, want := range map[string]string{
+		"codex ~/w/app":                              "",
+		"[devbox] claude --resume ~/w/app":           "",
+		"'/private/var/folder ~/w/app":               "",
+		"Fix the build":                              "Fix the build",
+		"Fix the build in ~/w/other":                 "Fix the build in ~/w/other",
+		"Move the settings of the editor to ~/w/app": "Move the settings of the editor to ~/w/app",
+		"app": "app",
+	} {
+		session := &terminalSessionState{title: title, shell: "fish", remote: true, directory: "~/work/app"}
+		if got := agentSessionTitle(session); got != want {
+			t.Errorf("%q is told as %q, want %q", title, got, want)
+		}
+	}
+	if shellWroteTitle("Fix the build", "") {
+		t.Error("without a folder nothing is known")
+	}
+}

@@ -74,12 +74,15 @@ func (st *terminalsState) shellEntries() []agentEntry {
 		pids[info.Ref] = info.PID
 	}
 	var list []agentEntry
-	add := func(entry terminalsEntry, found agentEntry, title string) {
+	add := func(entry terminalsEntry, found agentEntry, title, folder string) {
 		found.terminals, found.tab, found.where, found.path, found.open = entry.key, entry.tab, entry.name, entry.path, entry.open
 		if found.pid != 0 {
 			found.run = st.found[found.pid]
 		}
-		if title = calmTitle(title); title != "" && title != entry.name {
+		if title = calmTitle(title); found.run.ID != "" && folder != "" && shellWroteTitle(title, folder) {
+			title = ""
+		}
+		if title != "" && title != entry.name {
 			found.where += " · " + title
 			found.title = title
 		}
@@ -89,7 +92,7 @@ func (st *terminalsState) shellEntries() []agentEntry {
 		if entry.tab == nil {
 			for _, info := range st.running {
 				if info.Root == entry.key {
-					add(entry, agentEntry{key: "kept:" + info.Host + "/" + info.ID, pid: info.PID, ref: info.Ref}, info.Title)
+					add(entry, agentEntry{key: "kept:" + info.Host + "/" + info.ID, pid: info.PID, ref: info.Ref}, info.Title, terminalDisplayDirectory(cmp.Or(info.Folder, info.Dir)))
 				}
 			}
 			continue
@@ -103,11 +106,11 @@ func (st *terminalsState) shellEntries() []agentEntry {
 			if session.keptRef.ID != "" {
 				pid = pids[session.keptRef]
 			}
-			title := session.name
+			title, folder := session.name, ""
 			if title == "" {
-				title = terminalReportedTitle(session)
+				title, folder = terminalReportedTitle(session), terminalFolder(session)
 			}
-			add(entry, agentEntry{key: fmt.Sprintf("%d:%d", entry.tab.id, session.id), pid: pid, session: session.id, ref: session.keptRef, pane: session.pane}, title)
+			add(entry, agentEntry{key: fmt.Sprintf("%d:%d", entry.tab.id, session.id), pid: pid, session: session.id, ref: session.keptRef, pane: session.pane}, title, folder)
 		}
 	}
 	return list

@@ -3,12 +3,14 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"reflect"
 	"sort"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -17,6 +19,7 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
+	"github.com/FleetingEcho/lazygitGo/internal/safego"
 	"github.com/FleetingEcho/lazygitGo/internal/sshworkspace"
 	"github.com/FleetingEcho/lazygitGo/internal/workspace"
 )
@@ -32,8 +35,18 @@ type discardRealCodeSession struct {
 	repository.ChangesSession
 }
 
+func (s discardRealCodeSession) Diff(ctx context.Context, file repository.File, options repository.DiffOptions) (repository.Diff, error) {
+	return s.codeTestSession.Diff(ctx, file, options)
+}
+
 func (s discardRealCodeSession) Discard(_ context.Context, file repository.File) error {
 	return os.Remove(filepath.Join(s.root, filepath.FromSlash(file.Path)))
+}
+
+// Diff is what the repository of the harness has. A page that reads one from a
+// session without it fails in the background, where no test sees it.
+func (s codeTestSession) Diff(ctx context.Context, file repository.File, options repository.DiffOptions) (repository.Diff, error) {
+	return requireWorkingTreeDiffSession(s.Session).Diff(ctx, file, options)
 }
 
 func (s codeTestSession) Snapshot(ctx context.Context) (repository.Snapshot, error) {
@@ -42,12 +55,34 @@ func (s codeTestSession) Snapshot(ctx context.Context) (repository.Snapshot, err
 	return snapshot, err
 }
 
+// failOnBackgroundPanic fails a test whose background work panicked. The app goes
+// on after one, so the test would pass.
+func failOnBackgroundPanic(t *testing.T) {
+	t.Helper()
+	var mu sync.Mutex
+	var faults []string
+	safego.SetSink(func(value any, stack []byte) {
+		mu.Lock()
+		defer mu.Unlock()
+		faults = append(faults, fmt.Sprintf("%v\n%s", value, stack))
+	})
+	t.Cleanup(func() {
+		safego.SetSink(func(any, []byte) {})
+		mu.Lock()
+		defer mu.Unlock()
+		for _, fault := range faults {
+			t.Errorf("a panic in the background: %s", fault)
+		}
+	})
+}
+
 // useRealCodeWorkspace connects the existing Editor harness to a temporary
 // working tree. File discovery is replaced only because these repositories do
 // not need Git metadata; document reads, writes and structural operations are
 // the real filesystem implementations.
 func useRealCodeWorkspace(t *testing.T, h *harness, files map[string]string) string {
 	t.Helper()
+	failOnBackgroundPanic(t)
 	root := t.TempDir()
 	for name, content := range files {
 		writeCodeTestFile(t, root, name, content)
