@@ -28,7 +28,7 @@ func TestAgentOnAnotherMachineHasItsRepositoryOnly(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	served := make(chan struct{})
-	go func() { defer close(served); w.s.serveAgents(ctx, listener, w.root) }()
+	go func() { defer close(served); w.s.serveAgents(ctx, listener, w.root, t.TempDir()) }()
 	conn, err := net.Dial("unix", listener.Addr().String())
 	if err != nil {
 		t.Fatal(err)

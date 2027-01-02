@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"io"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -142,5 +143,58 @@ func TestABatchHasOneAnswer(t *testing.T) {
 	}
 	if len(told) != 3 || !ids[1.0] || !ids[2.0] || ids[nil] {
 		t.Errorf("%s", line)
+	}
+}
+
+// The tools on offer change while the client is connected, and it is told once it
+// has begun.
+func TestToolsComeAndGo(t *testing.T) {
+	var open atomic.Bool
+	change := make(chan struct{})
+	server := &Server{Tools: []Tool{{Name: "always"}, {Name: "sometimes"}},
+		Offered: func(tool string) bool { return tool == "always" || open.Load() },
+		Watch: func(ctx context.Context, changed func()) {
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case <-change:
+					changed()
+				}
+			}
+		},
+		Call: func(context.Context, string, json.RawMessage) (string, bool) { return "done", false }}
+	in, to := io.Pipe()
+	from, out := io.Pipe()
+	ended := make(chan error, 1)
+	go func() { ended <- server.Serve(context.Background(), in, out) }()
+	lines := bufio.NewReader(from)
+	ask := func(line string) string {
+		_, _ = io.WriteString(to, line+"\n")
+		answer, _ := lines.ReadString('\n')
+		return answer
+	}
+	change <- struct{}{} // nobody is there to be told
+	if told := ask(`{"jsonrpc":"2.0","id":1,"method":"initialize"}`); !strings.Contains(told, `"listChanged":true`) {
+		t.Error(told)
+	}
+	if told := ask(`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"sometimes"}}`); !strings.Contains(told, "there is no tool") {
+		t.Error(told)
+	}
+	_, _ = io.WriteString(to, `{"jsonrpc":"2.0","method":"notifications/initialized"}`+"\n")
+	if told := ask(`{"jsonrpc":"2.0","id":3,"method":"tools/list"}`); strings.Contains(told, "sometimes") || !strings.Contains(told, "always") {
+		t.Error(told)
+	}
+	open.Store(true)
+	change <- struct{}{}
+	if told, _ := lines.ReadString('\n'); !strings.Contains(told, "notifications/tools/list_changed") || strings.Contains(told, `"id"`) {
+		t.Error(told)
+	}
+	if told := ask(`{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"sometimes"}}`); !strings.Contains(told, "done") {
+		t.Error(told)
+	}
+	to.Close()
+	if err := <-ended; err != nil {
+		t.Error(err)
 	}
 }

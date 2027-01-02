@@ -140,7 +140,7 @@ func (a *app) agentDialogNavigation() {
 			count func() string
 		}{
 			{plugIcon, "Connect", func() string { return countOrNothing(d.connected) }},
-			{layersIcon, "Tools", func() string { return strconv.Itoa(len(agentToolWords)) }},
+			{layersIcon, "Tools", func() string { return strconv.Itoa(len(a.agentToolsOpen())) }},
 			{sparkIcon, "Skill", func() string { return "" }},
 			{historyIcon, "Recent calls", func() string { return countOrNothing(len(a.agentUsesLately())) }},
 		} {
@@ -236,14 +236,7 @@ func (a *app) agentConnectPage() {
 			ui.Text(tr("Agents on this computer")).Style(s.FontWeight(s.Bold))
 			agentMuted(tr("Start an agent again after you add it."))
 		})
-		ui.Row().Tooltip(tr("Fewer tools leave the model more room and are enough for most: it can show you pages, read pull requests, issues and CI logs, and ask you. Agents you added before keep what they have.")).Children(func() {
-			segmentedChoice("Tools for the agents you add", []string{"All tools", "Fewer tools"}, func() int {
-				if d.few {
-					return 1
-				}
-				return 0
-			}, func(i int) { d.few, d.chose = i == 1, true })
-		})
+		navButton(tr("Choose their tools")).Tooltip(tr("What is ticked there counts for all agents")).OnClick(handler(func() { d.page = agentPageTools }))
 	})
 	if !d.read {
 		ui.Row().Style(s.Align(s.Center), s.Justify(s.Center), s.Padding(24)).Children(func() { ui.Spinner() })
@@ -314,7 +307,7 @@ func (a *app) agentTroubleView(agent agents.MCPAgent, trouble agentTrouble) {
 
 func (a *app) agentCard(agent agents.MCPAgent) {
 	d := &a.agentDialog
-	standing, few := agentStanding(agent.Command), fewAgentTools(agent.Command)
+	standing := agentStanding(agent.Command)
 	text, color, action := tr("Not added yet"), s.Palette.TextMuted, "Add"
 	switch standing {
 	case agentMoved:
@@ -323,9 +316,6 @@ func (a *app) agentCard(agent agents.MCPAgent) {
 		text, color, action = tr("Starts another copy of lazygitGo"), s.Palette.Warning, "Use this one"
 	case agentConnected:
 		text, color, action = a.agentLastUse(agent), s.Palette.Success, ""
-		if d.chose && few != d.few {
-			action = "Switch"
-		}
 	}
 	ui.Row().Role(ui.RoleGroup).Label(agent.Name).Style(agentCardStyle(), s.Width(s.Fill), s.Align(s.Center), s.Gap(12), s.MinHeight(66), s.Grow(1)).Children(func() {
 		ui.Row().Style(s.Width(38), s.Height(38), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center), cornerRadius(9),
@@ -340,9 +330,6 @@ func (a *app) agentCard(agent agents.MCPAgent) {
 		}
 		if action != "" {
 			tooltip := trf("Changes the settings of %s", agent.Name) + "\n" + agent.File
-			if action == "Switch" {
-				tooltip = tr("Give it the tools chosen above")
-			}
 			navButton(tr(action)).Label(tr(action) + ": " + agent.Name).Tooltip(tooltip).Style(s.NoShrink(true)).OnClick(handler(func() {
 				if standing == agentMoved || standing == agentOtherCopy {
 					a.repairAgent(agent)
@@ -366,9 +353,6 @@ func (a *app) agentCard(agent agents.MCPAgent) {
 // agentLastUse says that an agent is connected, and when it last called.
 func (a *app) agentLastUse(agent agents.MCPAgent) string {
 	text := tr("Connected")
-	if fewAgentTools(agent.Command) {
-		text += " · " + tr("Fewer tools")
-	}
 	for _, use := range a.agentUsesLately() {
 		if use.agent.ID == agent.ID {
 			return text + " · " + relativeTime(use.at)
@@ -430,10 +414,12 @@ func (a *app) agentToolsPage() {
 		group := agentToolGroups[d.group-1]
 		a.agentBackRow(tr(group.title), func() { ui.Icon(group.icon).Style(s.FontSize(15), s.TextColor(s.Palette.Accent)) })
 		agentMuted(tr(group.note))
+		a.agentPartBox(group, tr("Agents may use these"))
 		a.agentSaying(group.say)
 		agentToolList(agentToolsOf(group.group, ""))
 		return
 	}
+	a.agentToolsHead()
 	input := searchField(bind(&d.filter)).Placeholder(trf("Search %d tools", len(agentToolWords)))
 	recordedField(input.Element).Label(tr("Search the tools")).Style(s.Width(s.Fill), s.NoShrink(true))
 	ui.DynamicOn(live(func() string { return strings.TrimSpace(d.filter) }), func(filter string) {
@@ -448,15 +434,18 @@ func (a *app) agentToolsPage() {
 			}
 			agentRows(agentToolGroups, 2, func(group agentToolGroup) {
 				ui.Column().Style(agentCardStyle(), s.Width(s.Fill), s.Grow(1)).Children(func() {
-					open := navButtonBase().Label(tr(group.title)).Style(s.Width(s.Fill), s.Padding(0), s.Align(s.Center), s.Gap(9), s.Background(s.Transparent))
-					open.OnClick(handler(func() {
-						d.group = 1 + slices.IndexFunc(agentToolGroups, func(one agentToolGroup) bool { return one.group == group.group })
-					}))
-					open.Children(func() {
-						ui.Icon(group.icon).Style(s.FontSize(15), s.TextColor(s.Palette.Accent), s.NoShrink(true))
-						ui.Text(tr(group.title)).Style(s.FontWeight(s.Bold), s.Grow(1), s.MinWidth(0), s.SingleLine(true))
-						agentMuted(strconv.Itoa(len(agentToolsOf(group.group, ""))))
-						ui.Icon(chevronRightIcon).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
+					ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(9)).Children(func() {
+						a.agentPartBox(group, "")
+						open := navButtonBase().Label(tr(group.title)).Style(s.Grow(1), s.MinWidth(0), s.Padding(0), s.Align(s.Center), s.Gap(9), s.Background(s.Transparent))
+						open.OnClick(handler(func() {
+							d.group = 1 + slices.IndexFunc(agentToolGroups, func(one agentToolGroup) bool { return one.group == group.group })
+						}))
+						open.Children(func() {
+							ui.Icon(group.icon).Style(s.FontSize(15), s.TextColor(s.Palette.Accent), s.NoShrink(true))
+							ui.Text(tr(group.title)).Style(s.FontWeight(s.Bold), s.Grow(1), s.MinWidth(0), s.SingleLine(true))
+							agentMuted(strconv.Itoa(len(agentToolsOf(group.group, ""))))
+							ui.Icon(chevronRightIcon).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
+						})
 					})
 					agentMuted(tr(group.note)).Style(s.Grow(1))
 					a.agentSaying(group.say)

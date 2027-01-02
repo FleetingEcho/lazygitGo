@@ -82,11 +82,13 @@ func (d *agentDesk) lately() []agentUse {
 }
 
 // stopAll ends what agents still have under way, as the user turned them off.
-func (d *agentDesk) stopAll() {
+func (d *agentDesk) stopAll() { d.stopThose(func(*agentTask) bool { return true }) }
+
+func (d *agentDesk) stopThose(which func(*agentTask) bool) {
 	d.mu.Lock()
 	var open []*agentTask
 	for _, t := range d.tasks {
-		if !t.ended {
+		if !t.ended && which(t) {
 			open = append(open, t)
 		}
 	}

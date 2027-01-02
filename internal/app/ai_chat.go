@@ -88,12 +88,15 @@ func (s *shell) loadAIChats() {
 	})
 }
 
-func (s *shell) aiChatFolder() string {
+func (s *shell) aiChatFolder() string { return filepath.Join(s.sharedDataDir(), "ai-chats") }
+
+// sharedDataDir is where the settings and the chats are kept.
+func (s *shell) sharedDataDir() string {
 	data := s.pathUserData
 	if a := s.activeApp(); data == "" && a != nil {
 		data = a.dataDir()
 	}
-	return filepath.Join(data, "ai-chats")
+	return data
 }
 
 func (s *shell) aiNotSaved(id string, deleting bool, err error) {

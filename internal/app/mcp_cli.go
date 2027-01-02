@@ -26,12 +26,13 @@ import (
 // decides nothing itself: what is allowed is the window's to say.
 
 const mcpUsage = `usage:
-  lazygitgo mcp serve [--tools common | show,find,app,logs,guard,prepare,ask]
+  lazygitgo mcp serve [--tools common | show,find,workbench,app,logs,guard,prepare,ask]
       let a coding agent use the open window, over MCP on its standard input
       and output. Agents start it themselves; MCP at the bottom of the home page
       adds it to them, and has the switch that allows it.
-      common is show,find,ask and get_selection: fewer tools, which is what
-      MCP on the home page adds unless you choose all.
+      What is ticked under Tools in MCP decides which tools there are, with
+      --tools only those of its groups. Until something is ticked, common is
+      show,find,ask and get_selection, and all are there without --tools.
 `
 
 const mcpInstructions = "lazygitGo is a Git app the user has open on this computer. " +
@@ -78,7 +79,7 @@ func runMCPCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) (co
 	if err != nil {
 		return wrong(err.Error())
 	}
-	groups := agentGroups
+	groups, within := agentGroups, agentGroups
 	if given, ok := words.last("tools"); ok {
 		groups = strings.FieldsFunc(given, func(r rune) bool { return r == ',' || r == ' ' })
 		for _, group := range groups {
@@ -89,6 +90,10 @@ func runMCPCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) (co
 		if at := slices.Index(groups, "common"); at >= 0 {
 			groups = slices.Replace(groups, at, at+1, agentGroupsCommon...)
 		}
+		// The app adds agents with common, which goes by what is ticked there.
+		if given != "common" {
+			within = groups
+		}
 	}
 	data, err := datadir.ResolveDataDir("")
 	if err != nil {
@@ -98,7 +103,9 @@ func runMCPCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) (co
 	// It mostly waits, so it need not hold on to much.
 	debug.SetGCPercent(20)
 	debug.FreeOSMemory()
-	if err := newAgentBridge(data).server(groups).Serve(context.Background(), stdin, stdout); err != nil {
+	server := newAgentBridge(data).server(within)
+	followAgentTools(server, data, groups)
+	if err := server.Serve(context.Background(), stdin, stdout); err != nil {
 		fmt.Fprintln(stderr, err)
 		return 1, true
 	}

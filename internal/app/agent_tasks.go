@@ -139,7 +139,10 @@ type agentDesk struct {
 }
 
 // agentPermission is what the settings let agents do.
-type agentPermission struct{ on, logs, selection, workbench, aiOff bool }
+type agentPermission struct {
+	on, logs, selection, workbench, aiOff bool
+	parts                                 []string
+}
 
 func (d *agentDesk) set(t *agentTask, status string, result any, failure *agentError) {
 	d.mu.Lock()
@@ -361,7 +364,7 @@ func (s *shell) answerAgent(gone context.Context, ask agentRequest) agentAnswer 
 	if ctx.Err() == nil {
 		s.runOnMain(giveUp.Done(), func() {
 			settings := s.currentSettings()
-			s.agents.known.Store(&agentPermission{settings.mcpOn(), settings.AgentLogs, settings.AgentSelection, settings.AgentWorkbench, settings.AIOff})
+			s.agents.known.Store(&agentPermission{settings.mcpOn(), settings.AgentLogs, settings.AgentSelection, settings.AgentWorkbench, settings.AIOff, settings.AgentTools})
 		})
 	}
 	may := s.agents.known.Load()
@@ -373,6 +376,8 @@ func (s *shell) answerAgent(gone context.Context, ask agentRequest) agentAnswer 
 		return agentRefusal("disabled", "the user has turned off MCP and the AI chat: \"Use the AI chat and MCP\" in Settings > AI")
 	case !may.on:
 		return agentRefusal("disabled", "the user has not started MCP: the button at the bottom of the home page, or \"Let coding agents use lazygitGo\" in Settings > Terminal")
+	case may.parts != nil && !agentPartOpen(may.parts, action):
+		return agentRefusal("disabled", "the user has not opened this part of MCP to agents: "+agentPartTitle(agentPart(action))+", under Tools in MCP at the bottom of the home page")
 	case action.group == agentGroupLogs && !may.logs:
 		return agentRefusal("disabled", "the user has not turned on \"Let them read the command log\" in Settings > Terminal")
 	case action.name == "get_selection" && !may.selection:

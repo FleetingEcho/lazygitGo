@@ -11,6 +11,7 @@ import (
 	"io"
 	"slices"
 	"sync"
+	"sync/atomic"
 )
 
 // The versions of the protocol that agree on all that is used here, the latest
@@ -44,6 +45,10 @@ type Server struct {
 	// Call uses a tool and returns the text for the model, and whether it failed.
 	// Its context ends when the client no longer wants the answer.
 	Call func(ctx context.Context, tool string, arguments json.RawMessage) (text string, failed bool)
+	// Offered says whether a tool is there now, nil for always. Watch runs as long
+	// as the server and calls changed when another set of them is; it may be nil.
+	Offered func(tool string) bool
+	Watch   func(ctx context.Context, changed func())
 	// Greet is told what the client calls itself, before any call. It may be nil.
 	Greet func(client string)
 }
@@ -80,6 +85,19 @@ type connection struct {
 	mu    sync.Mutex // of out and calls
 	out   *json.Encoder
 	calls map[string]context.CancelFunc
+	// greeted says that the client has begun, before which it is told nothing.
+	greeted atomic.Bool
+}
+
+// tools are those on offer.
+func (s *Server) tools() []Tool {
+	list := []Tool{}
+	for _, tool := range s.Tools {
+		if s.Offered == nil || s.Offered(tool.Name) {
+			list = append(list, tool)
+		}
+	}
+	return list
 }
 
 // Serve answers what comes in until it ends, which is how a client says that it
@@ -91,6 +109,15 @@ func (s *Server) Serve(ctx context.Context, in io.Reader, out io.Writer) error {
 	var running sync.WaitGroup
 	defer running.Wait()
 	defer cancel()
+	if s.Watch != nil {
+		running.Go(func() {
+			s.Watch(ctx, func() {
+				if c.greeted.Load() {
+					c.wire(map[string]any{"jsonrpc": "2.0", "method": "notifications/tools/list_changed"})
+				}
+			})
+		})
+	}
 	lines := bufio.NewReader(in)
 	for {
 		line, tooLong, err := readLine(lines)
@@ -213,6 +240,9 @@ func (c *connection) answer(ctx context.Context, line []byte, running *sync.Wait
 			}
 			c.mu.Unlock()
 		}
+		if ask.Method == "notifications/initialized" {
+			c.greeted.Store(true)
+		}
 		reply(nil)
 		return
 	}
@@ -234,21 +264,21 @@ func (c *connection) answer(ctx context.Context, line []byte, running *sync.Wait
 		}
 		send(response{ID: ask.ID, Result: map[string]any{
 			"protocolVersion": version,
-			"capabilities":    map[string]any{"tools": map[string]any{}},
+			"capabilities":    map[string]any{"tools": map[string]any{"listChanged": c.Watch != nil}},
 			"serverInfo":      map[string]any{"name": c.Name, "version": c.Version},
 			"instructions":    c.Instructions,
 		}})
 	case "ping":
 		send(response{ID: ask.ID, Result: map[string]any{}})
 	case "tools/list":
-		send(response{ID: ask.ID, Result: map[string]any{"tools": c.Tools}})
+		send(response{ID: ask.ID, Result: map[string]any{"tools": c.tools()}})
 	case "tools/call":
 		var call struct {
 			Name      string          `json:"name"`
 			Arguments json.RawMessage `json:"arguments"`
 		}
 		if json.Unmarshal(ask.Params, &call) != nil ||
-			!slices.ContainsFunc(c.Tools, func(tool Tool) bool { return tool.Name == call.Name }) {
+			!slices.ContainsFunc(c.tools(), func(tool Tool) bool { return tool.Name == call.Name }) {
 			fail(ask.ID, codeParams, "there is no tool "+call.Name)
 			return
 		}

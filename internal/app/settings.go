@@ -407,6 +407,9 @@ type appSettings struct {
 	// AgentWorkbench lets them, and the AI chats, look through the repositories
 	// of the Workbench without a question for each.
 	AgentWorkbench bool `json:"agentWorkbench,omitempty"`
+	// AgentTools are the parts of the tools that agents have (agentPart), nil as
+	// long as the user has not chosen: then each has what it was added with.
+	AgentTools []string `json:"agentTools"`
 	// AgentHosts are the connections whose agents may use their terminal's
 	// repository here.
 	AgentHosts []string `json:"agentHosts,omitempty"`

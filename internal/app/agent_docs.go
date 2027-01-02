@@ -24,7 +24,8 @@ var agentToolGroups = []agentToolGroup{
 	{agentGroupAsk, "Ask and review", "Asks you to choose, or to approve its changes", "Let me see the changes before you go on", discussionIcon},
 	{agentGroupGuard, "Safeguards", "Tries your hooks and keeps a point to go back to", "Save a checkpoint before you start", hookIcon},
 	{agentGroupLogs, "Troubleshooting", "Errors the app showed and the commands it ran", "Why did my last push fail?", logIcon},
-	{agentGroupApp, "Control the app", "Changes settings and knows what you have selected", "Explain the lines I selected", settingsIcon},
+	{agentGroupApp, "Control the app", "Changes settings and lists your open repositories", "Turn on word wrap in the editor", settingsIcon},
+	{agentPartSelection, "What you have selected", "The page, commit, file and lines you have chosen, with the code", "Explain the lines I selected", fileCodeIcon},
 	{agentGroupTasks, "Long work", "Follows what takes a while, and stops it", "How far is it?", historyIcon},
 }
 
@@ -91,13 +92,13 @@ var agentToolWords = map[string]string{
 	"list_tasks":             "List what it has under way",
 }
 
-// agentToolsOf are the names of a group's tools, "" for all, whose name or words
+// agentToolsOf are the names of a part's tools, "" for all, whose name or words
 // have every word looked for.
 func agentToolsOf(group, filter string) []string {
 	words := strings.Fields(strings.ToLower(filter))
 	var names []string
 	for _, action := range agentActions() {
-		if group != "" && action.group != group {
+		if group != "" && agentPart(action) != group {
 			continue
 		}
 		text := strings.ToLower(action.name + " " + agentToolWords[action.name] + " " + tr(agentToolWords[action.name]))

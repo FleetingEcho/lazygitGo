@@ -111,6 +111,7 @@ func (sh *shell) openAgentGate(gate *agentGate) {
 	if !ok {
 		return
 	}
+	data := sh.sharedDataDir()
 	ctx, cancel := context.WithCancel(context.Background())
 	gate.close, gate.failed = cancel, ""
 	go func() {
@@ -135,13 +136,13 @@ func (sh *shell) openAgentGate(gate *agentGate) {
 			return
 		}
 		defer cancel()
-		sh.serveAgents(ctx, listener, gate.repo)
+		sh.serveAgents(ctx, listener, gate.repo, data)
 	}()
 }
 
 // serveAgents speaks with the agents that come to a listener, until ctx ends or
 // the connection does.
-func (sh *shell) serveAgents(ctx context.Context, listener net.Listener, repo string) {
+func (sh *shell) serveAgents(ctx context.Context, listener net.Listener, repo, data string) {
 	var agents sync.WaitGroup
 	defer agents.Wait()
 	ctx, cancel := context.WithCancel(ctx)
@@ -172,7 +173,7 @@ func (sh *shell) serveAgents(ctx context.Context, listener net.Listener, repo st
 			defer func() { <-places }()
 			defer conn.Close()
 			defer context.AfterFunc(ctx, func() { conn.Close() })()
-			_ = sh.remoteAgentServer(repo).Serve(ctx, conn, conn)
+			_ = sh.remoteAgentServer(repo, data).Serve(ctx, conn, conn)
 		})
 	}
 }
@@ -181,7 +182,7 @@ const mcpRemoteInstructions = "lazygitGo is a Git app on the user's own computer
 	"It uses the repository of this terminal only. " + mcpHowTo
 
 // remoteAgentServer is `mcp serve` for one agent on another machine.
-func (sh *shell) remoteAgentServer(repo string) *mcpserver.Server {
+func (sh *shell) remoteAgentServer(repo, data string) *mcpserver.Server {
 	caller := agentCaller{Session: rand.Text(), Folder: repo, bound: repo}
 	var name atomic.Pointer[string]
 	server := agentServer(mcpRemoteInstructions, func(action agentAction) bool { return action.reachable() },
@@ -192,6 +193,7 @@ func (sh *shell) remoteAgentServer(repo string) *mcpserver.Server {
 			}
 			return sh.answerAgent(ctx, agentRequest{Version: agentWireVersion, Action: tool, Args: arguments, Caller: who, Until: time.Now().Add(agentCallTime(tool)).UnixMilli()})
 		})
+	followAgentTools(server, data, agentGroups)
 	server.Greet = func(client string) { name.Store(&client) }
 	return server
 }

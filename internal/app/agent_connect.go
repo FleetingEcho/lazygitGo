@@ -187,10 +187,9 @@ type agentDialog struct {
 	guide  string
 	group  int
 	filter string
-	// few gives the agents that are added the common tools only. chose says that
-	// the user has chosen so or otherwise, for those that are added already too.
+	// few is how agents are added: with the common tools until the user ticks
+	// others, and not with all. A repair keeps what the agent had.
 	few     bool
-	chose   bool
 	preview bool
 
 	read bool

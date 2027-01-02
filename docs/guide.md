@@ -422,8 +422,9 @@ green while MCP is running. In the dialog:
   Gemini CLI, GitHub Copilot or Cursor. Start the agent again afterwards. It can also
   test, repair and remove a connection. The test has the agent itself connect where
   it can do so, and says what is wrong and what to do when it fails. For VS Code, Windsurf, Zed and others it shows the steps;
-- **Tools** says what each tool does, with something to tell your agent;
-- **Skill** teaches agents when to use the tools. Install it for all of them, or for
+- **Tools** is where you tick the parts that agents may use. It also says what each
+  tool does, with something to tell your agent;
+- **Skill** teaches agents when to use the tools. They work without it. Install it for all of them, or for
   one;
 - **Recent calls** lists what agents did since lazygitGo was opened.
 
@@ -434,9 +435,13 @@ and shows you the steps to add it yourself. What the file had before it was put 
 kept as a copy too, and a file that another program is just writing to is left alone, as
 is one it cannot read.
 
-An agent you add gets the common tools, which leave its model more room: they show pages,
-read pull requests, issues and CI, and ask you. Choose **All tools** above the list for
-the rest. Agents you added before keep what they have.
+What is ticked under **Tools** counts for all agents. They neither see nor can call the
+rest, and what they have under way in a part ends when you untick it. A change counts at
+once. Most agents notice; one that still lists the old tools needs a restart. Fewer tools
+leave the model more room, and the page says about how much they take. **Troubleshooting**,
+**All your repositories** and **What you have selected** also turn on the matching switch
+in **Settings → Terminal**. Until you tick or untick something, each agent keeps the tools
+it was added with. A new one can show pages, read pull requests, issues and CI, and ask you.
 
 You can then ask the agent, for example, to:
 

@@ -222,7 +222,7 @@ func TestAgentToolsAreAllExplained(t *testing.T) {
 		groups[group.group] = true
 	}
 	for _, action := range agentActions() {
-		if agentToolWords[action.name] == "" || !groups[action.group] {
+		if agentToolWords[action.name] == "" || !groups[agentPart(action)] {
 			t.Errorf("%s is not explained", action.name)
 		}
 	}
