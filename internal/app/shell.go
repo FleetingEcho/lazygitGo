@@ -348,6 +348,7 @@ func (s *shell) loadPreferences() {
 	}
 	if s.pathUserData != "" {
 		s.settings = normalizeSettings(loadAppSettings(s.pathUserData))
+		s.settings.AgentControl = mcpAtStart(s.settings.AgentControl, s.settings.AgentControlAtStart)
 		s.loadLayout()
 		setCodeSearchIndexLimitGiB(s.settings.CodeSearchIndexLimitGiB)
 		applyHostingToolPaths(s.settings)

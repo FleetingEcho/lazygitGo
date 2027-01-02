@@ -27,6 +27,17 @@ func (a *app) agentAccessChoices() {
 	settings := &a.settings
 	settingsSwitch("Let coding agents use lazygitGo", "An agent such as Claude Code can show you pages here, ask you questions, fill in forms and change some settings. It cannot commit, push or merge through lazygitGo, and asks before it uses a repository it was not started in.",
 		bindFunc(func() bool { return settings.AgentControl }, a.setAgentControl))
+	settingRow("MCP when the app opens", "Whether coding agents can use lazygitGo as soon as it opens. You can start and stop MCP at any time.", func() {
+		for i, label := range []string{"As I left it", "Start MCP", "Keep it stopped"} {
+			choice := mcpStartChoices[i]
+			settingsOptionButton(tr(label), func() bool { return settings.AgentControlAtStart == choice }).
+				Label(tr("MCP when the app opens") + ": " + tr(label)).
+				OnClick(handler(func() {
+					settings.AgentControlAtStart = choice
+					a.settingsChanged()
+				}))
+		}
+	})
 	ui.Show(liveBool(func() bool { return settings.AgentControl }), func() {
 		ui.Column().Style(s.Gap(8)).Children(func() {
 			settingsSwitch("Let them see what I have selected", "The page, commit, file and lines you have chosen, with the code", a.agentFlag(&settings.AgentSelection, agentPartSelection))

@@ -426,7 +426,9 @@ bottom of Home, or run **Connect coding agents** in the Command Palette. The dot
 green while MCP is running. In the dialog:
 
 - the switch starts and stops MCP. Stopping it refuses every call at once and ends
-  what agents have under way. It is off at first;
+  what agents have under way. It is off at first. When you open lazygitGo again, MCP is
+  as you left it. To have it always start with the app, or never, choose so under
+  **MCP when the app opens** in **Settings → Terminal**;
 - **Connect** adds lazygitGo to Claude Code, Codex, OpenCode, Pi, DeepSeek Harness,
   Gemini CLI, GitHub Copilot or Cursor. Start the agent again afterwards. It can also
   test, repair and remove a connection. The test has the agent itself connect where

@@ -403,6 +403,9 @@ type appSettings struct {
 	// lets them read the command log too.
 	AgentControl bool `json:"agentControl,omitempty"`
 	AgentLogs    bool `json:"agentLogs,omitempty"`
+	// AgentControlAtStart says whether MCP runs when the app opens: as it was
+	// left (""), started or stopped (mcpStartOn, mcpStartOff).
+	AgentControlAtStart string `json:"agentControlAtStart,omitempty"`
 	// AgentSelection lets them read what the user has chosen, code included.
 	AgentSelection bool `json:"agentSelection,omitempty"`
 	// AgentWorkbench lets them, and the AI chats, look through the repositories
@@ -1091,6 +1094,9 @@ func normalizeSettings(s appSettings) appSettings {
 		s.StartSection = ""
 	}
 	s.TerminalDock = normalizeTerminalDock(s.TerminalDock)
+	if !slices.Contains(mcpStartChoices, s.AgentControlAtStart) {
+		s.AgentControlAtStart = mcpStartAsLeft
+	}
 	s.ConflictActionStyle = normalizeConflictActionStyle(s.ConflictActionStyle)
 	s.HunkButtonWording = normalizeHunkButtonWording(s.HunkButtonWording)
 	s.HiddenHeaderActions = normalizeHiddenToolbarActions(s.HiddenHeaderActions, headerToolbarActions)

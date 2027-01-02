@@ -259,6 +259,27 @@ func (a *app) setAgentControl(on bool) {
 	}
 }
 
+// What the user can choose for MCP when the app opens.
+const (
+	mcpStartAsLeft = ""
+	mcpStartOn     = "on"
+	mcpStartOff    = "off"
+)
+
+var mcpStartChoices = []string{mcpStartAsLeft, mcpStartOn, mcpStartOff}
+
+// mcpAtStart says whether MCP runs once the app has opened. left is how it was
+// when the app was last used.
+func mcpAtStart(left bool, choice string) bool {
+	switch choice {
+	case mcpStartOn:
+		return true
+	case mcpStartOff:
+		return false
+	}
+	return left
+}
+
 // mcpOn says that coding agents may call.
 func (s *appSettings) mcpOn() bool { return s.AgentControl && !s.MCPOff }
 

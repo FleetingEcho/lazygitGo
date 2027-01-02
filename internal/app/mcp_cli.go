@@ -166,14 +166,16 @@ func (b agentBridge) dial(ctx context.Context) (net.Conn, error) {
 	return (&net.Dialer{Timeout: time.Second}).DialContext(ctx, "unix", noticeCommandSocket(b.data))
 }
 
-// allowed says whether the user lets agents use the app, without the app.
+// allowed says whether the user lets agents use the app once it has opened, without
+// the app.
 func (b agentBridge) allowed() bool {
 	content, err := os.ReadFile(filepath.Join(b.data, settingsFile))
 	var kept struct {
-		AgentControl bool `json:"agentControl"`
-		MCPOff       bool `json:"mcpOff"`
+		AgentControl bool   `json:"agentControl"`
+		AtStart      string `json:"agentControlAtStart"`
+		MCPOff       bool   `json:"mcpOff"`
 	}
-	return err == nil && json.Unmarshal(content, &kept) == nil && kept.AgentControl && !kept.MCPOff
+	return err == nil && json.Unmarshal(content, &kept) == nil && mcpAtStart(kept.AgentControl, kept.AtStart) && !kept.MCPOff
 }
 
 // start opens the app. It is there for open_repository only: anything else is of
